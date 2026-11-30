@@ -130,10 +130,17 @@ curl -X POST http://localhost:8080/api/chat \
 ## Solución de problemas
 
 - **`Error 403 ... "Creating agents is not available for this organization. Use Managed Agents instead."`** →
-  Tu organización no permite crear agents por API. **No pasa nada**: con `MISTRAL_LIBRARY_IDS` la app ya no
-  crea ningún agent (usa la Conversations API con `document_library` directo). Si aun así quieres un agent
-  propio, créalo en la consola (Le Chat / Studio → Agents) con la herramienta *Document library*, copia su
-  `agent_id` (`ag_...`) y ponlo en `MISTRAL_AGENT_ID`.
+  Tu organización no permite crear agents por API y la app **ya no lo intenta**. Con `MISTRAL_LIBRARY_IDS` usa
+  la Conversations API (`/v1/conversations` con `document_library` directo). Si quieres un agent propio
+  (instrucciones a medida), créalo en la consola como *Managed Agent* (Le Chat / Studio → Agents, herramienta
+  *Document library* + tus librerías), copia su `agent_id` (`ag_...`) y ponlo en `MISTRAL_AGENT_ID`: la app lo
+  usará vía `/v1/agents/completions` sin crear nada.
+- **Las herramientas integradas no van en `/v1/chat/completions`** → `document_library`, `web_search`, etc.
+  solo funcionan en `/v1/conversations` o con agents; en chat completions la API devolvería los `tool_calls`
+  sin ejecutarlos. Por eso este proyecto usa `/v1/conversations` para el modo RAG.
+- **`Falló la Conversations API de Mistral: Error 4xx ...`** → el navegador muestra el error real devuelto
+  por Mistral. Revisa que el `library_id` existe (`GET /v1/libraries`) y que la librería está compartida con tu
+  organización si aplica.
 - **Las respuestas salen como texto plano o muy largas** → la interfaz ya renderiza Markdown (títulos, listas,
   negritas, código). Si las respuestas te parecen demasiado largas, ajusta `MISTRAL_SYSTEM_PROMPT` en las
   variables de entorno de la Run Configuration (por defecto pide respuestas concisas en español).

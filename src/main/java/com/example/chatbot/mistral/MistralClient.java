@@ -17,28 +17,25 @@ import java.util.Map;
  * Cliente mínimo de la API de Mistral (La Plateforme).
  *
  * Modos de uso:
- *  - MISTRAL_AGENT_ID definido: usa un agent existente (creado en la consola
- *    de Mistral / Le Chat) vía POST /v1/agents/completions.
+ *  - MISTRAL_AGENT_ID definido: usa un agent existente (Managed Agent creado en
+ *    Le Chat / Studio) vía POST /v1/agents/completions.
  *  - MISTRAL_LIBRARY_IDS definido: usa la Conversations API (POST /v1/conversations)
  *    con model + tools=[{type: document_library, library_ids: [...]}], store=false.
  *    El servidor ejecuta la búsqueda RAG en tus librerías y devuelve el texto
- *    sintetizado en outputs[]. No se crea ningún agent (evita el error 403 code 3000
- *    de las organizaciones que exigen Managed Agents).
- *    Si la API rechaza ese modo (Error 4xx), fallback a crear un agent por API.
+ *    sintetizado en outputs[]. Las built-in tools (document_library, web_search...)
+ *    no funcionan en /v1/chat/completions: ahí solo devolvería tool_calls sin ejecutar.
  *  - Sin ninguno: chat directo POST /v1/chat/completions.
  */
 public class MistralClient {
 
     private final AppConfig config;
     private final HttpClient http;
-    private volatile String resolvedAgentId;
 
     public MistralClient(AppConfig config) {
         this.config = config;
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
-        this.resolvedAgentId = config.agentId();
     }
 
     public boolean isRagMode() {
@@ -57,16 +54,14 @@ public class MistralClient {
         if (!config.hasApiKey()) {
             throw new MistralException("Falta la variable de entorno MISTRAL_API_KEY");
         }
-        List<ChatMessage> effective = withSystemPrompt(messages);
-
         String agentId = config.agentId();
         if (agentId != null && !agentId.isBlank()) {
-            return chatViaAgent(agentId, effective);
+            return chatViaAgent(agentId, withSystemPrompt(messages));
         }
         if (!config.libraryIds().isEmpty()) {
-            return chatWithLibrary(effective);
+            return chatWithLibrary(messages);
         }
-        return chatDirect(effective);
+        return chatDirect(withSystemPrompt(messages));
     }
 
     private List<ChatMessage> withSystemPrompt(List<ChatMessage> messages) {
@@ -88,17 +83,17 @@ public class MistralClient {
     private String chatWithLibrary(List<ChatMessage> messages) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", config.model());
-        body.put("inputs", messagesToJson(messages));
+        body.put("inputs", conversationInputs(messages));
+        body.put("instructions", config.systemPrompt());
         body.put("tools", libraryTools());
         body.put("store", false);
         try {
             return extractConversationOutput(post("/v1/conversations", body));
         } catch (MistralException e) {
-            String msg = e.getMessage() == null ? "" : e.getMessage();
-            if (msg.startsWith("Error 4")) {
-                return chatViaAgent(ensureAgent(), messages);
-            }
-            throw e;
+            throw new MistralException("Falló la Conversations API de Mistral: " + e.getMessage()
+                    + " — Si tu organización exige Managed Agents, crea el agent en Le Chat / Studio → Agents"
+                    + " con la herramienta 'Document library' y tus librerías, copia su agent_id (ag_...) y"
+                    + " define MISTRAL_AGENT_ID en la Run Configuration de IntelliJ.", e);
         }
     }
 
@@ -118,35 +113,23 @@ public class MistralClient {
         return tools;
     }
 
-    private String ensureAgent() {
-        if (resolvedAgentId != null && !resolvedAgentId.isBlank()) {
-            return resolvedAgentId;
-        }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("name", config.agentName());
-        body.put("model", config.model());
-        body.put("instructions", config.agentInstructions());
-        body.put("tools", libraryTools());
-        try {
-            Map<String, Object> response = post("/v1/agents", body);
-            Object id = response.get("id");
-            if (id == null) {
-                throw new MistralException("La API de Mistral no devolvió el id del agent: " + Json.write(response));
-            }
-            resolvedAgentId = id.toString();
-            return resolvedAgentId;
-        } catch (MistralException e) {
-            throw new MistralException("No se pudo crear el agent por API: " + e.getMessage()
-                    + ". Crea el agent en la consola de Mistral (Le Chat / Studio → Agents) con la herramienta "
-                    + "'Document library' y tus librerías, copia su agent_id (ag_...) y define MISTRAL_AGENT_ID "
-                    + "en la Run Configuration de IntelliJ.", e);
-        }
-    }
-
     private static List<Object> messagesToJson(List<ChatMessage> messages) {
         List<Object> out = new ArrayList<>();
         for (ChatMessage message : messages) {
             out.add(message.toJson());
+        }
+        return out;
+    }
+
+    private static List<Object> conversationInputs(List<ChatMessage> messages) {
+        List<Object> out = new ArrayList<>();
+        for (ChatMessage message : messages) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("object", "entry");
+            entry.put("type", "message.input");
+            entry.put("role", message.role());
+            entry.put("content", message.content());
+            out.add(entry);
         }
         return out;
     }

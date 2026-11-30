@@ -9,8 +9,6 @@ public record AppConfig(
         String model,
         List<String> libraryIds,
         String agentId,
-        String agentName,
-        String agentInstructions,
         String systemPrompt,
         int port) {
 
@@ -34,11 +32,6 @@ public record AppConfig(
         }
 
         String agentId = System.getenv("MISTRAL_AGENT_ID");
-        String agentName = envOr("MISTRAL_AGENT_NAME", "Chatbot RAG");
-        String instructions = envOr("MISTRAL_AGENT_INSTRUCTIONS",
-                "Eres un asistente servicial que responde en español. "
-                        + "Usa la información de los documentos de la librería para responder. "
-                        + "Si la respuesta no está en los documentos, dilo con claridad.");
         String systemPrompt = envOr("MISTRAL_SYSTEM_PROMPT",
                 "Eres un asistente servicial que responde en español, de forma clara y concisa. "
                         + "Usa formato Markdown (títulos, listas, negritas) cuando ayude a estructurar la respuesta. "
@@ -46,8 +39,7 @@ public record AppConfig(
                         + "si la información no está en los documentos, dilo claramente.");
         int port = Integer.parseInt(envOr("PORT", "8080"));
 
-        return new AppConfig(apiKey, baseUrl, model, libraryIds, agentId, agentName, instructions,
-                systemPrompt, port);
+        return new AppConfig(apiKey, baseUrl, model, libraryIds, agentId, systemPrompt, port);
     }
 
     public boolean hasApiKey() {
