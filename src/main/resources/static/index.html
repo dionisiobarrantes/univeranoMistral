@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot con tus documentos (Mistral RAG)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #0f1420;
+            color: #e8eaf2;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+        }
+        .app {
+            width: 100%;
+            max-width: 760px;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        header {
+            padding: 16px 20px;
+            border-bottom: 1px solid #232a3d;
+            background: #141a2b;
+        }
+        header h1 { font-size: 18px; font-weight: 600; }
+        header p { font-size: 13px; color: #9aa3b8; margin-top: 4px; }
+        .messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .msg {
+            max-width: 85%;
+            padding: 10px 14px;
+            border-radius: 12px;
+            white-space: pre-wrap;
+            line-height: 1.5;
+            font-size: 14px;
+        }
+        .msg.user {
+            align-self: flex-end;
+            background: #2f6fed;
+            color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+        .msg.bot {
+            align-self: flex-start;
+            background: #1d2436;
+            border: 1px solid #2a3350;
+            border-bottom-left-radius: 4px;
+        }
+        .msg.error {
+            align-self: flex-start;
+            background: #4a1d24;
+            border: 1px solid #7a2f3a;
+            color: #ffb4bd;
+        }
+        .msg.typing { color: #9aa3b8; font-style: italic; }
+        form {
+            display: flex;
+            gap: 10px;
+            padding: 14px 20px;
+            border-top: 1px solid #232a3d;
+            background: #141a2b;
+        }
+        input {
+            flex: 1;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1px solid #2a3350;
+            background: #0f1420;
+            color: #e8eaf2;
+            font-size: 14px;
+            outline: none;
+        }
+        input:focus { border-color: #2f6fed; }
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 10px;
+            background: #2f6fed;
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button:disabled { opacity: 0.5; cursor: default; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <header>
+        <h1>Chatbot con tus documentos</h1>
+        <p>Responde con un LLM de Mistral usando tus librerías RAG (document_library)</p>
+    </header>
+    <div id="messages" class="messages"></div>
+    <form id="form">
+        <input id="input" type="text" autocomplete="off" placeholder="Escribe tu pregunta..." autofocus>
+        <button id="send" type="submit">Enviar</button>
+    </form>
+</div>
+<script>
+    const messagesEl = document.getElementById('messages');
+    const form = document.getElementById('form');
+    const input = document.getElementById('input');
+    const sendBtn = document.getElementById('send');
+    const history = [];
+
+    function addMessage(kind, text) {
+        const div = document.createElement('div');
+        div.className = 'msg ' + kind;
+        div.textContent = text;
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+        return div;
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = '';
+        sendBtn.disabled = true;
+
+        addMessage('user', text);
+        history.push({ role: 'user', content: text });
+
+        const typing = addMessage('bot typing', 'Escribiendo...');
+        try {
+            const resp = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: text, history: history.slice(0, -1) })
+            });
+            const data = await resp.json();
+            typing.remove();
+            if (!resp.ok) {
+                addMessage('error', data.error || 'Error desconocido del servidor');
+                return;
+            }
+            addMessage('bot', data.reply);
+            history.push({ role: 'assistant', content: data.reply });
+        } catch (err) {
+            typing.remove();
+            addMessage('error', 'No se pudo conectar con el servidor: ' + err.message);
+        } finally {
+            sendBtn.disabled = false;
+            input.focus();
+        }
+    });
+</script>
+</body>
+</html>
