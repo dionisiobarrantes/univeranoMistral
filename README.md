@@ -7,10 +7,10 @@ de tu cuenta en Mistral / Le Chat).
 Flujo:
 
 ```
-Navegador ──► POST /api/chat ──► MistralClient ──► POST /v1/chat/completions
-                                                          con tools=[{type:"document_library",
-                                                                       library_ids:[tus librerías]}]
-                                                          (el modelo busca en tus documentos y responde)
+Navegador ──► POST /api/chat ──► MistralClient ──► POST /v1/conversations
+                                                          con model + tools=[{type:"document_library",
+                                                                               library_ids:[tus librerías]}], store=false
+                                                          (el servidor busca en tus documentos y responde)
 ```
 
 Si prefieres un agent personalizado, créalo en la consola de Mistral (Le Chat / Studio →
@@ -88,6 +88,7 @@ curl https://api.mistral.ai/v1/libraries/TU_LIBRARY_ID/documents \
    ```
    MISTRAL_MODEL=mistral-large-latest     (modelo por defecto)
    MISTRAL_AGENT_ID=ag_xxxxxxxx           (usa un agent creado en la consola, vía /v1/agents/completions)
+   MISTRAL_SYSTEM_PROMPT=...              (system prompt; por defecto: respuesta en español, concisa y en Markdown)
    PORT=8080                              (puerto del servidor local)
    ```
 
@@ -110,7 +111,7 @@ curl https://api.mistral.ai/v1/libraries/TU_LIBRARY_ID/documents \
 |---|---|
 | `Main.java` | Arranca el servidor web en el puerto configurado |
 | `config/AppConfig.java` | Lee la configuración de variables de entorno |
-| `mistral/MistralClient.java` | Cliente de la API de Mistral. Con `MISTRAL_LIBRARY_IDS` envía `tools=[{"type":"document_library","library_ids":[...]}]` a `/v1/chat/completions` (RAG directo, sin crear agent). Con `MISTRAL_AGENT_ID` usa `/v1/agents/completions`. Si no hay nada, chat directo |
+| `mistral/MistralClient.java` | Cliente de la API de Mistral. Con `MISTRAL_LIBRARY_IDS` usa la Conversations API (`/v1/conversations` con `tools=[{"type":"document_library","library_ids":[...]}]`, `store=false`) para RAG sin crear agent. Con `MISTRAL_AGENT_ID` usa `/v1/agents/completions`. Si no hay nada, chat directo. Añade un system prompt configurable para respuestas concisas en Markdown |
 | `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat` |
 | `json/Json.java` | Parser/serializador JSON mínimo hecho solo con el JDK (cero dependencias) |
 | `resources/static/index.html` | Interfaz de chat del navegador |
@@ -130,9 +131,12 @@ curl -X POST http://localhost:8080/api/chat \
 
 - **`Error 403 ... "Creating agents is not available for this organization. Use Managed Agents instead."`** →
   Tu organización no permite crear agents por API. **No pasa nada**: con `MISTRAL_LIBRARY_IDS` la app ya no
-  crea ningún agent (usa `document_library` directo en `/v1/chat/completions`). Si aun así quieres un agent
+  crea ningún agent (usa la Conversations API con `document_library` directo). Si aun así quieres un agent
   propio, créalo en la consola (Le Chat / Studio → Agents) con la herramienta *Document library*, copia su
   `agent_id` (`ag_...`) y ponlo en `MISTRAL_AGENT_ID`.
+- **Las respuestas salen como texto plano o muy largas** → la interfaz ya renderiza Markdown (títulos, listas,
+  negritas, código). Si las respuestas te parecen demasiado largas, ajusta `MISTRAL_SYSTEM_PROMPT` en las
+  variables de entorno de la Run Configuration (por defecto pide respuestas concisas en español).
 - **`Falta la variable de entorno MISTRAL_API_KEY`** → la añadiste mal en la Run Configuration; revisa el campo *Environment variables*.
 - **Error 401 de la API de Mistral** → la API key es incorrecta o está revocada; créala de nuevo en la consola.
 - **Error 404/403 con la librería** → el `library_id` no existe o la librería no está compartida con tu organización;

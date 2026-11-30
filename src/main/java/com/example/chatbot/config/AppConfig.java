@@ -11,6 +11,7 @@ public record AppConfig(
         String agentId,
         String agentName,
         String agentInstructions,
+        String systemPrompt,
         int port) {
 
     public static AppConfig fromEnv() {
@@ -38,9 +39,15 @@ public record AppConfig(
                 "Eres un asistente servicial que responde en español. "
                         + "Usa la información de los documentos de la librería para responder. "
                         + "Si la respuesta no está en los documentos, dilo con claridad.");
+        String systemPrompt = envOr("MISTRAL_SYSTEM_PROMPT",
+                "Eres un asistente servicial que responde en español, de forma clara y concisa. "
+                        + "Usa formato Markdown (títulos, listas, negritas) cuando ayude a estructurar la respuesta. "
+                        + "Si dispones de documentos proporcionados, responde a partir de ellos; "
+                        + "si la información no está en los documentos, dilo claramente.");
         int port = Integer.parseInt(envOr("PORT", "8080"));
 
-        return new AppConfig(apiKey, baseUrl, model, libraryIds, agentId, agentName, instructions, port);
+        return new AppConfig(apiKey, baseUrl, model, libraryIds, agentId, agentName, instructions,
+                systemPrompt, port);
     }
 
     public boolean hasApiKey() {

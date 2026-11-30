@@ -19,9 +19,12 @@ import java.util.Map;
  * Modos de uso:
  *  - MISTRAL_AGENT_ID definido: usa un agent existente (creado en la consola
  *    de Mistral / Le Chat) vía POST /v1/agents/completions.
- *  - MISTRAL_LIBRARY_IDS definido: usa la herramienta document_library con tus
- *    librerías directamente en POST /v1/chat/completions (RAG sin crear agent).
- *    Si la API no lo acepta en chat completions, crea un agent por API como fallback.
+ *  - MISTRAL_LIBRARY_IDS definido: usa la Conversations API (POST /v1/conversations)
+ *    con model + tools=[{type: document_library, library_ids: [...]}], store=false.
+ *    El servidor ejecuta la búsqueda RAG en tus librerías y devuelve el texto
+ *    sintetizado en outputs[]. No se crea ningún agent (evita el error 403 code 3000
+ *    de las organizaciones que exigen Managed Agents).
+ *    Si la API rechaza ese modo (Error 4xx), fallback a crear un agent por API.
  *  - Sin ninguno: chat directo POST /v1/chat/completions.
  */
 public class MistralClient {
@@ -54,14 +57,25 @@ public class MistralClient {
         if (!config.hasApiKey()) {
             throw new MistralException("Falta la variable de entorno MISTRAL_API_KEY");
         }
+        List<ChatMessage> effective = withSystemPrompt(messages);
+
         String agentId = config.agentId();
         if (agentId != null && !agentId.isBlank()) {
-            return chatViaAgent(agentId, messages);
+            return chatViaAgent(agentId, effective);
         }
         if (!config.libraryIds().isEmpty()) {
-            return chatWithLibrary(messages);
+            return chatWithLibrary(effective);
         }
-        return chatDirect(messages);
+        return chatDirect(effective);
+    }
+
+    private List<ChatMessage> withSystemPrompt(List<ChatMessage> messages) {
+        List<ChatMessage> effective = new ArrayList<>();
+        if (messages.isEmpty() || !"system".equals(messages.get(0).role())) {
+            effective.add(new ChatMessage("system", config.systemPrompt()));
+        }
+        effective.addAll(messages);
+        return effective;
     }
 
     private String chatDirect(List<ChatMessage> messages) {
@@ -74,10 +88,11 @@ public class MistralClient {
     private String chatWithLibrary(List<ChatMessage> messages) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", config.model());
-        body.put("messages", messagesToJson(messages));
+        body.put("inputs", messagesToJson(messages));
         body.put("tools", libraryTools());
+        body.put("store", false);
         try {
-            return extractContent(post("/v1/chat/completions", body));
+            return extractConversationOutput(post("/v1/conversations", body));
         } catch (MistralException e) {
             String msg = e.getMessage() == null ? "" : e.getMessage();
             if (msg.startsWith("Error 4")) {
@@ -142,12 +157,70 @@ public class MistralClient {
             throw new MistralException("La API de Mistral devolvió una respuesta sin choices: " + Json.write(response));
         }
         Map<String, Object> choice = Json.asObject(choices.get(0));
-        Map<String, Object> message = choice == null ? null : Json.asObject(choice.get("message"));
-        String content = message == null ? null : Json.asString(message.get("content"));
+        if (choice == null) {
+            throw new MistralException("La API de Mistral devolvió un choice inválido: " + Json.write(response));
+        }
+        Object content = null;
+        Map<String, Object> message = Json.asObject(choice.get("message"));
+        if (message != null) {
+            content = message.get("content");
+        } else {
+            List<Object> messages = Json.asArray(choice.get("messages"));
+            if (messages != null) {
+                for (int i = messages.size() - 1; i >= 0; i--) {
+                    Map<String, Object> m = Json.asObject(messages.get(i));
+                    if (m != null && m.get("content") != null) {
+                        content = m.get("content");
+                        break;
+                    }
+                }
+            }
+        }
         if (content == null) {
             throw new MistralException("La API de Mistral devolvió un mensaje sin content: " + Json.write(response));
         }
-        return content;
+        return contentToText(content);
+    }
+
+    private static String extractConversationOutput(Map<String, Object> response) {
+        List<Object> outputs = Json.asArray(response.get("outputs"));
+        if (outputs != null) {
+            for (int i = outputs.size() - 1; i >= 0; i--) {
+                Map<String, Object> entry = Json.asObject(outputs.get(i));
+                if (entry != null && "message.output".equals(Json.asString(entry.get("type")))
+                        && entry.get("content") != null) {
+                    return contentToText(entry.get("content"));
+                }
+            }
+        }
+        throw new MistralException("La conversación de Mistral no devolvió ningún message.output: " + Json.write(response));
+    }
+
+    private static String contentToText(Object content) {
+        if (content instanceof String s) {
+            return s;
+        }
+        List<Object> chunks = Json.asArray(content);
+        if (chunks != null) {
+            StringBuilder sb = new StringBuilder();
+            for (Object chunk : chunks) {
+                Map<String, Object> m = Json.asObject(chunk);
+                if (m == null) {
+                    continue;
+                }
+                String type = Json.asString(m.get("type"));
+                if ("text".equals(type) || "output_text".equals(type)) {
+                    String text = Json.asString(m.get("text"));
+                    if (text != null) {
+                        sb.append(text);
+                    }
+                }
+            }
+            if (sb.length() > 0) {
+                return sb.toString();
+            }
+        }
+        throw new MistralException("No se pudo extraer el texto del content: " + Json.write(content));
     }
 
     private Map<String, Object> post(String path, Map<String, Object> body) {
