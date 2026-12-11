@@ -32,6 +32,7 @@ public class ChatServer {
         this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/", this::handleRoot);
         server.createContext("/api/health", this::handleHealth);
+        server.createContext("/api/config", this::handleConfig);
         server.createContext("/api/chat", this::handleChat);
         server.setExecutor(Executors.newFixedThreadPool(4));
     }
@@ -76,6 +77,23 @@ public class ChatServer {
         body.put("model", mistral.model());
         body.put("apiKeyConfigured", mistral.hasApiKey());
         sendJson(exchange, 200, body);
+    }
+
+    private void handleConfig(HttpExchange exchange) throws IOException {
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            sendJson(exchange, 405, Map.of("error", "Método no permitido"));
+            return;
+        }
+        byte[] json;
+        try (InputStream in = getClass().getResourceAsStream("/app.json")) {
+            if (in == null) {
+                sendJson(exchange, 404, Map.of("error", "No se encontró app.json en el classpath"));
+                return;
+            }
+            json = in.readAllBytes();
+        }
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        sendBytes(exchange, 200, json);
     }
 
     private void handleChat(HttpExchange exchange) throws IOException {

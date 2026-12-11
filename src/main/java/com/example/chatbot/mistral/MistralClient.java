@@ -15,22 +15,22 @@ import java.util.Map;
 
 /**
  * Cliente mínimo de la API de Mistral (La Plateforme).
- * Si hay librerías configuradas (RAG), crea/reutiliza un agent con la
- * herramienta "document_library" y conversa vía /v1/agents/completions.
- * Si no, usa /v1/chat/completions directamente.
+ * Si hay librerías configuradas (RAG), usa la Conversations API
+ * (/v1/conversations) con la herramienta "document_library" directamente,
+ * sin crear agents (POST /v1/agents devuelve 403 en organizaciones que
+ * solo admiten Managed Agents). Si se define MISTRAL_AGENT_ID, usa ese
+ * agent existente. Si no hay RAG, usa /v1/chat/completions directamente.
  */
 public class MistralClient {
 
     private final AppConfig config;
     private final HttpClient http;
-    private volatile String resolvedAgentId;
 
     public MistralClient(AppConfig config) {
         this.config = config;
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
-        this.resolvedAgentId = config.agentId();
     }
 
     public boolean isRagMode() {
@@ -50,7 +50,7 @@ public class MistralClient {
             throw new MistralException("Falta la variable de entorno MISTRAL_API_KEY");
         }
         if (config.useRag()) {
-            return chatViaAgent(messages);
+            return chatViaConversation(messages);
         }
         return chatDirect(messages);
     }
@@ -63,39 +63,26 @@ public class MistralClient {
         return extractContent(response);
     }
 
-    private String chatViaAgent(List<ChatMessage> messages) {
-        String agentId = ensureAgent();
+    private String chatViaConversation(List<ChatMessage> messages) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("agent_id", agentId);
-        body.put("messages", messagesToJson(messages));
-        Map<String, Object> response = post("/v1/agents/completions", body);
-        return extractContent(response);
-    }
-
-    private String ensureAgent() {
-        if (resolvedAgentId != null && !resolvedAgentId.isBlank()) {
-            return resolvedAgentId;
+        String agentId = config.agentId();
+        if (agentId != null && !agentId.isBlank()) {
+            body.put("agent_id", agentId);
+        } else {
+            body.put("model", config.model());
+            body.put("instructions", config.agentInstructions());
+            Map<String, Object> tool = new LinkedHashMap<>();
+            tool.put("type", "document_library");
+            tool.put("library_ids", new ArrayList<>(config.libraryIds()));
+            List<Object> tools = new ArrayList<>();
+            tools.add(tool);
+            body.put("tools", tools);
         }
-        Map<String, Object> tool = new LinkedHashMap<>();
-        tool.put("type", "document_library");
-        tool.put("library_ids", new ArrayList<>(config.libraryIds()));
-
-        List<Object> tools = new ArrayList<>();
-        tools.add(tool);
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("name", config.agentName());
-        body.put("model", config.model());
-        body.put("instructions", config.agentInstructions());
-        body.put("tools", tools);
-
-        Map<String, Object> response = post("/v1/agents", body);
-        Object id = response.get("id");
-        if (id == null) {
-            throw new MistralException("La API de Mistral no devolvió el id del agent: " + Json.write(response));
-        }
-        resolvedAgentId = id.toString();
-        return resolvedAgentId;
+        body.put("inputs", messagesToJson(messages));
+        body.put("stream", false);
+        body.put("store", false);
+        Map<String, Object> response = post("/v1/conversations", body);
+        return extractConversationContent(response);
     }
 
     private static List<Object> messagesToJson(List<ChatMessage> messages) {
@@ -104,6 +91,37 @@ public class MistralClient {
             out.add(message.toJson());
         }
         return out;
+    }
+
+    private static String extractConversationContent(Map<String, Object> response) {
+        List<Object> outputs = Json.asArray(response.get("outputs"));
+        if (outputs == null) {
+            throw new MistralException("La API de Mistral devolvió una conversación sin outputs: " + Json.write(response));
+        }
+        for (int i = outputs.size() - 1; i >= 0; i--) {
+            Map<String, Object> entry = Json.asObject(outputs.get(i));
+            if (entry == null || !"message.output".equals(Json.asString(entry.get("type")))) {
+                continue;
+            }
+            List<Object> content = Json.asArray(entry.get("content"));
+            if (content == null) {
+                continue;
+            }
+            StringBuilder text = new StringBuilder();
+            for (Object chunk : content) {
+                Map<String, Object> c = Json.asObject(chunk);
+                if (c != null && "text".equals(Json.asString(c.get("type")))) {
+                    String part = Json.asString(c.get("text"));
+                    if (part != null) {
+                        text.append(part);
+                    }
+                }
+            }
+            if (text.length() > 0) {
+                return text.toString();
+            }
+        }
+        throw new MistralException("La API de Mistral no devolvió ningún mensaje de salida: " + Json.write(response));
     }
 
     private static String extractContent(Map<String, Object> response) {
@@ -122,15 +140,15 @@ public class MistralClient {
 
     private Map<String, Object> post(String path, Map<String, Object> body) {
         try {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(config.baseUrl() + path))
-                    .timeout(Duration.ofSeconds(120))
-                    .header("Authorization", "Bearer " + config.apiKey())
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)))
-                    .build();
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = send(path, body);
+            if (response.statusCode() >= 500) {
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+                response = send(path, body);
+            }
             if (response.statusCode() / 100 != 2) {
                 throw new MistralException("Error " + response.statusCode()
                         + " de la API de Mistral: " + response.body());
@@ -141,5 +159,17 @@ public class MistralClient {
         } catch (Exception e) {
             throw new MistralException("No se pudo llamar a la API de Mistral: " + e.getMessage(), e);
         }
+    }
+
+    private HttpResponse<String> send(String path, Map<String, Object> body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(config.baseUrl() + path))
+                .timeout(Duration.ofSeconds(120))
+                .header("Authorization", "Bearer " + config.apiKey())
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 }
