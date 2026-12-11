@@ -140,15 +140,15 @@ public class MistralClient {
 
     private Map<String, Object> post(String path, Map<String, Object> body) {
         try {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(config.baseUrl() + path))
-                    .timeout(Duration.ofSeconds(120))
-                    .header("Authorization", "Bearer " + config.apiKey())
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)))
-                    .build();
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = send(path, body);
+            if (response.statusCode() >= 500) {
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+                response = send(path, body);
+            }
             if (response.statusCode() / 100 != 2) {
                 throw new MistralException("Error " + response.statusCode()
                         + " de la API de Mistral: " + response.body());
@@ -159,5 +159,17 @@ public class MistralClient {
         } catch (Exception e) {
             throw new MistralException("No se pudo llamar a la API de Mistral: " + e.getMessage(), e);
         }
+    }
+
+    private HttpResponse<String> send(String path, Map<String, Object> body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(config.baseUrl() + path))
+                .timeout(Duration.ofSeconds(120))
+                .header("Authorization", "Bearer " + config.apiKey())
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 }
