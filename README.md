@@ -7,7 +7,7 @@ de tu workspace en [La Plateforme](https://console.mistral.ai)).
 Flujo:
 
 ```
-Navegador ──► POST /api/chat ──► MistralClient ──► agent de Mistral con herramienta
+Navegador ──► POST /api/chat ──► MistralClient ──► POST /v1/conversations con herramienta
                                                           "document_library" sobre tus librerías
                                                           (busca en tus documentos y responde)
 ```
@@ -88,8 +88,12 @@ curl https://api.mistral.ai/v1/libraries \
 
    ```
    MISTRAL_MODEL=mistral-large-latest           (modelo por defecto)
-   MISTRAL_AGENT_NAME=Chatbot RAG               (nombre del agent que se crea)
+   MISTRAL_AGENT_ID=ag_xxxxxxxx                 (opcional: usa un agent/Managed Agent existente
+                                                 en lugar de document_library directo)
+   MISTRAL_AGENT_INSTRUCTIONS="..."             (instrucciones del modo RAG con librerías)
    PORT=8080                                    (puerto del servidor local)
+
+   (`MISTRAL_AGENT_NAME` ya no se usa: la app no crea agents.)
    ```
 
    En IntelliJ las variables de entorno se ponen en el campo **Environment variables** de la
@@ -114,15 +118,18 @@ curl https://api.mistral.ai/v1/libraries \
 |---|---|
 | `Main.java` | Arranca el servidor web en el puerto configurado |
 | `config/AppConfig.java` | Lee la configuración de variables de entorno |
-| `mistral/MistralClient.java` | Cliente de la API de Mistral: si hay `MISTRAL_LIBRARY_IDS`, crea (una vez) un **agent** con la herramienta `document_library` apuntando a tus librerías y conversa por `/v1/agents/completions`; si no, usa `/v1/chat/completions` directo |
+| `mistral/MistralClient.java` | Cliente de la API de Mistral: si hay `MISTRAL_LIBRARY_IDS`, conversa por `/v1/conversations` pasando la herramienta `document_library` con tus librerías (sin crear agents); si se define `MISTRAL_AGENT_ID`, usa ese agent existente; si no hay RAG, usa `/v1/chat/completions` directo |
 | `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat` |
 | `json/Json.java` | Parser/serializador JSON mínimo hecho solo con el JDK (cero dependencias) |
 | `resources/static/index.html` | Interfaz de chat del navegador |
 
-La primera vez que chatees en modo RAG, el cliente crea automáticamente un **agent** de Mistral
-con tus librerías como herramienta `document_library`; el id del agent se reutiliza en memoria
-para el resto de mensajes. Si prefieres reutilizar un agent que ya tengas creado, define
-`MISTRAL_AGENT_ID` en lugar de `MISTRAL_LIBRARY_IDS`.
+En modo RAG el cliente **no crea ningún agent** (las organizaciones que solo admiten
+*Managed Agents* rechazan `POST /v1/agents` con un 403). En su lugar, cada mensaje se envía
+a la **Conversations API** (`POST /v1/conversations`) con el modelo, las instrucciones y la
+herramienta `document_library` apuntando a tus librerías (`store: false`, porque el historial
+ya lo gestiona el navegador). Si prefieres usar un agent que ya exista (por ejemplo un
+*Managed Agent* creado en la consola de La Plateforme), define `MISTRAL_AGENT_ID` en lugar de
+`MISTRAL_LIBRARY_IDS`.
 
 ## Probar la API directamente (sin navegador)
 
@@ -141,6 +148,8 @@ curl -X POST http://localhost:8080/api/chat \
 
 - **`Falta la variable de entorno MISTRAL_API_KEY`** → la añadiste mal en la Run Configuration; revisa el campo *Environment variables*.
 - **Error 401 de la API de Mistral** → la API key es incorrecta o está revocada; créala de nuevo en la consola.
+- **Error 403 `Creating agents is not available for this organization. Use Managed Agents instead`** → tu organización no permite crear agents por API (`POST /v1/agents`). La app ya no crea agents: en modo RAG usa `/v1/conversations` con `document_library`. Si sigues viéndolo, estás ejecutando una versión antigua; para usar un agent existente define `MISTRAL_AGENT_ID`.
+- **Error 500 `Failed to generate response` (code 3000)** → error genérico del lado de Mistral al generar la respuesta (a menudo transitorio: la app reintenta una vez automáticamente solo en 5xx). Si persiste: comprueba que la librería existe y es accesible con tu API key (`GET /v1/libraries`), que sus documentos están procesados (`GET /v1/libraries/<library_id>/documents`, estado `Completed`) y que, si la creaste en Le Chat/Vibe, está compartida con la organización (`POST /v1/libraries/<library_id>/share` con `share_with_type: "Org"`). Para aislar el problema, prueba también sin `MISTRAL_LIBRARY_IDS` (modo chat directo).
 - **Error 404 con el agent/librería** → el `library_id` no existe en tu workspace; listarlo con `GET /v1/libraries` (comando del paso 2).
 - **El proyecto no compila en IntelliJ** → asegúrate de que el Project SDK es Java 17+ (`File → Project Structure`).
 - **Puerto 8080 ocupado** → define `PORT=8081` en las variables de entorno.
