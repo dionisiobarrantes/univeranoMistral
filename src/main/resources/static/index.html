@@ -97,8 +97,8 @@
 <body>
 <div class="app">
     <header>
-        <h1>Chatbot con tus documentos</h1>
-        <p>Responde con un LLM de Mistral usando tus librerías RAG (document_library)</p>
+        <h1 id="app-title">Chatbot con tus documentos</h1>
+        <p id="app-subtitle">Responde con un LLM de Mistral usando tus librerías RAG (document_library)</p>
     </header>
     <div id="messages" class="messages"></div>
     <form id="form">
@@ -112,6 +112,19 @@
     const input = document.getElementById('input');
     const sendBtn = document.getElementById('send');
     const history = [];
+
+    fetch('/api/config')
+        .then((r) => r.json())
+        .then((cfg) => {
+            if (cfg.title) {
+                document.getElementById('app-title').textContent = cfg.title;
+                document.title = cfg.title;
+            }
+            if (cfg.subtitle) {
+                document.getElementById('app-subtitle').textContent = cfg.subtitle;
+            }
+        })
+        .catch(() => {});
 
     function addMessage(kind, text) {
         const div = document.createElement('div');

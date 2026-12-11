@@ -115,9 +115,10 @@ curl https://api.mistral.ai/v1/libraries \
 | `Main.java` | Arranca el servidor web en el puerto configurado |
 | `config/AppConfig.java` | Lee la configuración de variables de entorno |
 | `mistral/MistralClient.java` | Cliente de la API de Mistral: si hay `MISTRAL_LIBRARY_IDS`, crea (una vez) un **agent** con la herramienta `document_library` apuntando a tus librerías y conversa por `/v1/agents/completions`; si no, usa `/v1/chat/completions` directo |
-| `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat` |
+| `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health`, `GET /api/config` y `POST /api/chat` |
 | `json/Json.java` | Parser/serializador JSON mínimo hecho solo con el JDK (cero dependencias) |
 | `resources/static/index.html` | Interfaz de chat del navegador |
+| `resources/app.json` | Propiedades de la interfaz: `title` y `subtitle` (título principal y secundario del chat), servidos en `GET /api/config` |
 
 La primera vez que chatees en modo RAG, el cliente crea automáticamente un **agent** de Mistral
 con tus librerías como herramienta `document_library`; el id del agent se reutiliza en memoria
