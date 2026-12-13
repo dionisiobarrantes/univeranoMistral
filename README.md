@@ -89,6 +89,8 @@ curl https://api.mistral.ai/v1/libraries \
    ```
    MISTRAL_MODEL=mistral-large-latest           (modelo por defecto)
    MISTRAL_AGENT_NAME=Chatbot RAG               (nombre del agent que se crea)
+   MISTRAL_SYSTEM_PROMPT=...                    (estilo de respuesta en modo directo;
+                                                 por defecto: sencillo y coloquial)
    PORT=8080                                    (puerto del servidor local)
    ```
 
@@ -108,14 +110,71 @@ curl https://api.mistral.ai/v1/libraries \
 2. Abre [http://localhost:8080](http://localhost:8080) y chatea. El servidor solo escucha en
    `127.0.0.1` (tu máquina local).
 
+## Generar un WAR (despliegue en Payara 6 o Tomcat 10.1+)
+
+El proyecto empaqueta como **WAR**:
+
+```bash
+mvn package
+# genera target/chatbotMistral.war
+```
+
+El context root por defecto sale del nombre del WAR: `chatbotMistral.war` → `/chatbotMistral`
+(en Payara puedes cambiarlo al desplegar con `--contextroot /otro`).
+
+El WAR usa el namespace `jakarta.*` (Servlet 6.0), así que sirve para contenedores
+**Jakarta EE 10**: **Payara Server 6.x** o **Apache Tomcat 10.1+**. Payara 5 y Tomcat 9
+usan `javax.*` y no son compatibles.
+
+### Despliegue en Payara Server 6
+
+1. Arranca el dominio: `bin/asadmin start-domain` (HTTP en el puerto 8080 por defecto).
+2. Configura las variables como opciones JVM del dominio (la app también admite las
+   variables de entorno del proceso, pero en Payara lo habitual es `-D`):
+
+   ```bash
+   asadmin create-jvm-options "-DMISTRAL_API_KEY=tu_api_key"
+   asadmin create-jvm-options "-DMISTRAL_LIBRARY_IDS=tu_library_id"
+   asadmin create-jvm-options "-DMISTRAL_MODEL=mistral-large-latest"   # opcional
+   asadmin restart-domain
+   ```
+
+   La API key queda guardada en `domain.xml`: no subas ese archivo a Git.
+3. Despliega el WAR con el context root que prefieras:
+
+   ```bash
+   asadmin deploy target/chatbotMistral.war
+   # equivalente: copiar el WAR a glassfish/domains/domain1/autodeploy/
+   ```
+
+4. Abre `http://localhost:8080/chatbotMistral/` (API en `GET /chatbotMistral/api/health` y
+   `POST /chatbotMistral/api/chat`).
+
+   Para actualizar la app: `asadmin redeploy --name chatbotMistral target/chatbotMistral.war`.
+   Para quitarla: `asadmin undeploy chatbotMistral`.
+
+### Despliegue en Tomcat 10.1+
+
+1. Copia el WAR a la carpeta `webapps/` de Tomcat (renómbralo a `ROOT.war` si quieres
+   servirlo en la raíz del servidor).
+2. Define en el entorno de Tomcat las mismas variables (`MISTRAL_API_KEY`,
+   `MISTRAL_LIBRARY_IDS`, ...).
+3. Arranca Tomcat y abre `http://localhost:8080/chatbotMistral/`.
+
+La única dependencia añadida es `jakarta.servlet-api` con *scope* `provided`: no se
+incluye dentro del WAR (la aporta el contenedor). En modo standalone con `Main` el
+proyecto sigue sin dependencias externas. Dentro del WAR la variable `PORT` ya no
+aplica: el puerto lo gestiona el servidor de aplicaciones.
+
 ## Cómo funciona por dentro
 
 | Archivo | Qué hace |
 |---|---|
 | `Main.java` | Arranca el servidor web en el puerto configurado |
-| `config/AppConfig.java` | Lee la configuración de variables de entorno |
+| `config/AppConfig.java` | Lee la configuración de variables de entorno (o propiedades `-D` del sistema, útil en Payara) |
 | `mistral/MistralClient.java` | Cliente de la API de Mistral: si hay `MISTRAL_LIBRARY_IDS`, crea (una vez) un **agent** con la herramienta `document_library` apuntando a tus librerías y conversa por `/v1/agents/completions`; si no, usa `/v1/chat/completions` directo |
 | `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat` |
+| `web/ChatServlet.java` | Punto de entrada del WAR (misma interfaz y API que `ChatServer`) para desplegar en Tomcat 10.1+ |
 | `json/Json.java` | Parser/serializador JSON mínimo hecho solo con el JDK (cero dependencias) |
 | `resources/static/index.html` | Interfaz de chat del navegador |
 
