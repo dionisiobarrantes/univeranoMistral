@@ -67,6 +67,7 @@
             background-color: #fff;
             border: 1px solid #ddd;
             flex-shrink: 0;
+            object-fit: cover;
         }
         .message {
             padding: 0.5rem 1rem;
@@ -125,14 +126,24 @@
     const input = document.getElementById('input');
     const sendBtn = document.getElementById('send');
     const history = [];
+    const base = window.location.pathname.endsWith('/')
+        ? window.location.pathname
+        : window.location.pathname + '/';
 
     function addMessage(kind, text) {
         const wrapper = document.createElement('div');
         wrapper.className = 'message-wrapper ' + (kind === 'user' ? 'user-wrapper' : 'bot-wrapper');
         if (kind !== 'user') {
-            const icon = document.createElement('div');
+            const icon = document.createElement('img');
             icon.className = 'bot-icon';
-            icon.textContent = '🤖';
+            icon.src = base + 'static/topo-rojo.png';
+            icon.alt = 'Bot';
+            icon.onerror = () => {
+                const d = document.createElement('div');
+                d.className = 'bot-icon';
+                d.textContent = '🤖';
+                icon.replaceWith(d);
+            };
             wrapper.appendChild(icon);
         }
         const bubble = document.createElement('div');
@@ -161,9 +172,6 @@
 
         const typing = addMessage('typing', 'Escribiendo...');
         try {
-            const base = window.location.pathname.endsWith('/')
-                ? window.location.pathname
-                : window.location.pathname + '/';
             const resp = await fetch(base + 'api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

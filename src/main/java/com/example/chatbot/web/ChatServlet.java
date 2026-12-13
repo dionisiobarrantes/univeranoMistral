@@ -47,6 +47,18 @@ public class ChatServlet extends HttpServlet {
             sendJson(resp, 200, body);
             return;
         }
+        if (path.startsWith("/static/")) {
+            try (InputStream in = getClass().getResourceAsStream(path)) {
+                if (in == null) {
+                    sendJson(resp, 404, Map.of("error", "No encontrado: " + path));
+                    return;
+                }
+                resp.setContentType(contentType(path));
+                resp.setStatus(200);
+                resp.getOutputStream().write(in.readAllBytes());
+            }
+            return;
+        }
         byte[] html;
         try (InputStream in = getClass().getResourceAsStream("/static/index.html")) {
             if (in == null) {
@@ -113,6 +125,17 @@ public class ChatServlet extends HttpServlet {
             response.put("error", "Error interno: " + e.getMessage());
             sendJson(resp, 500, response);
         }
+    }
+
+    private static String contentType(String path) {
+        if (path.endsWith(".png")) return "image/png";
+        if (path.endsWith(".jpg") || path.endsWith(".jpeg")) return "image/jpeg";
+        if (path.endsWith(".gif")) return "image/gif";
+        if (path.endsWith(".svg")) return "image/svg+xml";
+        if (path.endsWith(".css")) return "text/css; charset=utf-8";
+        if (path.endsWith(".js")) return "text/javascript; charset=utf-8";
+        if (path.endsWith(".html")) return "text/html; charset=utf-8";
+        return "application/octet-stream";
     }
 
     private static String path(HttpServletRequest req) {
