@@ -8,100 +8,113 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background: #0f1420;
-            color: #e8eaf2;
-            height: 100vh;
+            background: #e8eaf0;
+            min-height: 100vh;
             display: flex;
+            align-items: center;
             justify-content: center;
+            padding: 16px;
         }
-        .app {
+        .chat-container {
             width: 100%;
-            max-width: 760px;
+            max-width: 500px;
+            height: 600px;
+            max-height: 100dvh;
+            background-color: #f5f5f5;
+            border-radius: 8px;
             display: flex;
             flex-direction: column;
-            height: 100vh;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            color: #333;
         }
-        header {
-            padding: 16px 20px;
-            border-bottom: 1px solid #232a3d;
-            background: #141a2b;
+        @media (max-width: 600px) {
+            body { padding: 0; }
+            .chat-container { height: 100dvh; max-width: none; border-radius: 0; }
         }
-        header h1 { font-size: 18px; font-weight: 600; }
-        header p { font-size: 13px; color: #9aa3b8; margin-top: 4px; }
-        .messages {
+        .chat-header {
+            background-color: #007bff;
+            color: white;
+            padding: 1rem;
+            text-align: center;
+        }
+        .chat-header h2 { font-size: 1.1rem; }
+        .chat-header p { font-size: 0.8rem; opacity: 0.85; margin-top: 4px; }
+        .chat-messages {
             flex: 1;
+            padding: 1rem;
             overflow-y: auto;
-            padding: 20px;
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 1rem;
         }
-        .msg {
-            max-width: 85%;
-            padding: 10px 14px;
-            border-radius: 12px;
-            white-space: pre-wrap;
-            line-height: 1.5;
-            font-size: 14px;
-        }
-        .msg.user {
-            align-self: flex-end;
-            background: #2f6fed;
-            color: #fff;
-            border-bottom-right-radius: 4px;
-        }
-        .msg.bot {
-            align-self: flex-start;
-            background: #1d2436;
-            border: 1px solid #2a3350;
-            border-bottom-left-radius: 4px;
-        }
-        .msg.error {
-            align-self: flex-start;
-            background: #4a1d24;
-            border: 1px solid #7a2f3a;
-            color: #ffb4bd;
-        }
-        .msg.typing { color: #9aa3b8; font-style: italic; }
-        form {
+        .message-wrapper {
             display: flex;
-            gap: 10px;
-            padding: 14px 20px;
-            border-top: 1px solid #232a3d;
-            background: #141a2b;
+            align-items: flex-end;
+            gap: 8px;
+            max-width: 85%;
         }
-        input {
+        .bot-wrapper { align-self: flex-start; }
+        .user-wrapper { align-self: flex-end; flex-direction: row-reverse; }
+        .bot-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            background-color: #fff;
+            border: 1px solid #ddd;
+            flex-shrink: 0;
+        }
+        .message {
+            padding: 0.5rem 1rem;
+            border-radius: 1rem;
+            word-wrap: break-word;
+            white-space: pre-wrap;
+            line-height: 1.4;
+            font-size: 0.95rem;
+        }
+        .bot-message { background-color: #e9ecef; }
+        .user-message { background-color: #007bff; color: white; }
+        .error-message { background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
+        .typing { font-style: italic; font-size: 0.8rem; color: #6c757d; }
+        .chat-input {
+            display: flex;
+            padding: 1rem;
+            border-top: 1px solid #ddd;
+            background: #fff;
+        }
+        .chat-input input {
             flex: 1;
-            padding: 12px 14px;
-            border-radius: 10px;
-            border: 1px solid #2a3350;
-            background: #0f1420;
-            color: #e8eaf2;
-            font-size: 14px;
+            padding: 0.5rem;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 0.95rem;
             outline: none;
         }
-        input:focus { border-color: #2f6fed; }
-        button {
-            padding: 12px 20px;
+        .chat-input input:focus { border-color: #007bff; }
+        .chat-input button {
+            margin-left: 0.5rem;
+            padding: 0.5rem 1rem;
+            background-color: #007bff;
+            color: white;
             border: none;
-            border-radius: 10px;
-            background: #2f6fed;
-            color: #fff;
-            font-size: 14px;
-            font-weight: 600;
+            border-radius: 4px;
             cursor: pointer;
         }
-        button:disabled { opacity: 0.5; cursor: default; }
+        .chat-input button:disabled { background-color: #ccc; cursor: not-allowed; }
     </style>
 </head>
 <body>
-<div class="app">
-    <header>
-        <h1>Chatbot con tus documentos</h1>
-        <p>Responde con un LLM de Mistral usando tus librerías RAG (document_library)</p>
-    </header>
-    <div id="messages" class="messages"></div>
-    <form id="form">
+<div class="chat-container">
+    <div class="chat-header">
+        <h2>Chatbot con tus documentos</h2>
+        <p>LLM de Mistral con tus librerías RAG (document_library)</p>
+    </div>
+    <div id="messages" class="chat-messages"></div>
+    <form id="form" class="chat-input">
         <input id="input" type="text" autocomplete="off" placeholder="Escribe tu pregunta..." autofocus>
         <button id="send" type="submit">Enviar</button>
     </form>
@@ -114,12 +127,26 @@
     const history = [];
 
     function addMessage(kind, text) {
-        const div = document.createElement('div');
-        div.className = 'msg ' + kind;
-        div.textContent = text;
-        messagesEl.appendChild(div);
+        const wrapper = document.createElement('div');
+        wrapper.className = 'message-wrapper ' + (kind === 'user' ? 'user-wrapper' : 'bot-wrapper');
+        if (kind !== 'user') {
+            const icon = document.createElement('div');
+            icon.className = 'bot-icon';
+            icon.textContent = '🤖';
+            wrapper.appendChild(icon);
+        }
+        const bubble = document.createElement('div');
+        let cls = 'message ';
+        if (kind === 'user') cls += 'user-message';
+        else if (kind === 'error') cls += 'error-message';
+        else if (kind === 'typing') cls += 'bot-message typing';
+        else cls += 'bot-message';
+        bubble.className = cls;
+        bubble.textContent = text;
+        wrapper.appendChild(bubble);
+        messagesEl.appendChild(wrapper);
         messagesEl.scrollTop = messagesEl.scrollHeight;
-        return div;
+        return wrapper;
     }
 
     form.addEventListener('submit', async (e) => {
@@ -132,7 +159,7 @@
         addMessage('user', text);
         history.push({ role: 'user', content: text });
 
-        const typing = addMessage('bot typing', 'Escribiendo...');
+        const typing = addMessage('typing', 'Escribiendo...');
         try {
             const base = window.location.pathname.endsWith('/')
                 ? window.location.pathname
