@@ -114,8 +114,11 @@ El proyecto empaqueta como **WAR**:
 
 ```bash
 mvn package
-# genera target/chatbot-mistral-1.0.0.war
+# genera target/chatbotMistral.war
 ```
+
+El context root por defecto sale del nombre del WAR: `chatbotMistral.war` → `/chatbotMistral`
+(en Payara puedes cambiarlo al desplegar con `--contextroot /otro`).
 
 El WAR usa el namespace `jakarta.*` (Servlet 6.0), así que sirve para contenedores
 **Jakarta EE 10**: **Payara Server 6.x** o **Apache Tomcat 10.1+**. Payara 5 y Tomcat 9
@@ -138,15 +141,15 @@ usan `javax.*` y no son compatibles.
 3. Despliega el WAR con el context root que prefieras:
 
    ```bash
-   asadmin deploy --contextroot /chatbot target/chatbot-mistral-1.0.0.war
+   asadmin deploy target/chatbotMistral.war
    # equivalente: copiar el WAR a glassfish/domains/domain1/autodeploy/
    ```
 
-4. Abre `http://localhost:8080/chatbot/` (API en `GET /chatbot/api/health` y
-   `POST /chatbot/api/chat`).
+4. Abre `http://localhost:8080/chatbotMistral/` (API en `GET /chatbotMistral/api/health` y
+   `POST /chatbotMistral/api/chat`).
 
-   Para actualizar la app: `asadmin redeploy --name chatbot-mistral-1.0.0 target/chatbot-mistral-1.0.0.war`.
-   Para quitarla: `asadmin undeploy chatbot-mistral-1.0.0`.
+   Para actualizar la app: `asadmin redeploy --name chatbotMistral target/chatbotMistral.war`.
+   Para quitarla: `asadmin undeploy chatbotMistral`.
 
 ### Despliegue en Tomcat 10.1+
 
@@ -154,7 +157,7 @@ usan `javax.*` y no son compatibles.
    servirlo en la raíz del servidor).
 2. Define en el entorno de Tomcat las mismas variables (`MISTRAL_API_KEY`,
    `MISTRAL_LIBRARY_IDS`, ...).
-3. Arranca Tomcat y abre `http://localhost:8080/chatbot-mistral-1.0.0/`.
+3. Arranca Tomcat y abre `http://localhost:8080/chatbotMistral/`.
 
 La única dependencia añadida es `jakarta.servlet-api` con *scope* `provided`: no se
 incluye dentro del WAR (la aporta el contenedor). En modo standalone con `Main` el
