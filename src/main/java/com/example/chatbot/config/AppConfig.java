@@ -14,7 +14,7 @@ public record AppConfig(
         int port) {
 
     public static AppConfig fromEnv() {
-        String apiKey = System.getenv("MISTRAL_API_KEY");
+        String apiKey = envOrNull("MISTRAL_API_KEY");
         String baseUrl = envOr("MISTRAL_BASE_URL", "https://api.mistral.ai");
         if (baseUrl.endsWith("/")) {
             baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
@@ -22,7 +22,7 @@ public record AppConfig(
         String model = envOr("MISTRAL_MODEL", "mistral-large-latest");
 
         List<String> libraryIds = new ArrayList<>();
-        String libs = System.getenv("MISTRAL_LIBRARY_IDS");
+        String libs = envOrNull("MISTRAL_LIBRARY_IDS");
         if (libs != null && !libs.isBlank()) {
             for (String id : libs.split(",")) {
                 String trimmed = id.trim();
@@ -32,7 +32,7 @@ public record AppConfig(
             }
         }
 
-        String agentId = System.getenv("MISTRAL_AGENT_ID");
+        String agentId = envOrNull("MISTRAL_AGENT_ID");
         String agentName = envOr("MISTRAL_AGENT_NAME", "Chatbot RAG");
         String instructions = envOr("MISTRAL_AGENT_INSTRUCTIONS",
                 "Eres un asistente servicial que responde en español. "
@@ -52,7 +52,15 @@ public record AppConfig(
     }
 
     private static String envOr(String name, String defaultValue) {
+        String value = envOrNull(name);
+        return (value == null) ? defaultValue : value;
+    }
+
+    private static String envOrNull(String name) {
         String value = System.getenv(name);
-        return (value == null || value.isBlank()) ? defaultValue : value;
+        if (value == null || value.isBlank()) {
+            value = System.getProperty(name);
+        }
+        return (value == null || value.isBlank()) ? null : value;
     }
 }
