@@ -113,11 +113,26 @@ public class MistralClient {
         }
         Map<String, Object> choice = Json.asObject(choices.get(0));
         Map<String, Object> message = choice == null ? null : Json.asObject(choice.get("message"));
-        String content = message == null ? null : Json.asString(message.get("content"));
-        if (content == null) {
-            throw new MistralException("La API de Mistral devolvió un mensaje sin content: " + Json.write(response));
+        Object content = message == null ? null : message.get("content");
+        if (content instanceof String s && !s.isBlank()) {
+            return s;
         }
-        return content;
+        if (content instanceof List<?> parts) {
+            StringBuilder sb = new StringBuilder();
+            for (Object part : parts) {
+                Map<String, Object> p = Json.asObject(part);
+                if (p != null && "text".equals(Json.asString(p.get("type")))) {
+                    String text = Json.asString(p.get("text"));
+                    if (text != null) {
+                        sb.append(text);
+                    }
+                }
+            }
+            if (!sb.isEmpty()) {
+                return sb.toString();
+            }
+        }
+        throw new MistralException("La API de Mistral devolvió un mensaje sin content: " + Json.write(response));
     }
 
     private Map<String, Object> post(String path, Map<String, Object> body) {
