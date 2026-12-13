@@ -134,7 +134,10 @@
 
         const typing = addMessage('bot typing', 'Escribiendo...');
         try {
-            const resp = await fetch('/api/chat', {
+            const base = window.location.pathname.endsWith('/')
+                ? window.location.pathname
+                : window.location.pathname + '/';
+            const resp = await fetch(base + 'api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ message: text, history: history.slice(0, -1) })
