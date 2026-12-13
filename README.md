@@ -89,6 +89,8 @@ curl https://api.mistral.ai/v1/libraries \
    ```
    MISTRAL_MODEL=mistral-large-latest           (modelo por defecto)
    MISTRAL_AGENT_NAME=Chatbot RAG               (nombre del agent que se crea)
+   MISTRAL_SYSTEM_PROMPT=...                    (estilo de respuesta en modo directo;
+                                                 por defecto: sencillo y coloquial)
    PORT=8080                                    (puerto del servidor local)
    ```
 

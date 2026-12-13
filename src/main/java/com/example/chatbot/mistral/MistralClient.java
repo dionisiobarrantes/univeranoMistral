@@ -56,9 +56,12 @@ public class MistralClient {
     }
 
     private String chatDirect(List<ChatMessage> messages) {
+        List<ChatMessage> withSystem = new ArrayList<>();
+        withSystem.add(new ChatMessage("system", config.systemPrompt()));
+        withSystem.addAll(messages);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", config.model());
-        body.put("messages", messagesToJson(messages));
+        body.put("messages", messagesToJson(withSystem));
         Map<String, Object> response = post("/v1/chat/completions", body);
         return extractContent(response);
     }
