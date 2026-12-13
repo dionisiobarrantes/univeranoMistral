@@ -108,6 +108,34 @@ curl https://api.mistral.ai/v1/libraries \
 2. Abre [http://localhost:8080](http://localhost:8080) y chatea. El servidor solo escucha en
    `127.0.0.1` (tu máquina local).
 
+## Generar un WAR (despliegue en Tomcat)
+
+El proyecto empaqueta como **WAR**:
+
+```bash
+mvn package
+# genera target/chatbot-mistral-1.0.0.war
+```
+
+Para desplegarlo en un contenedor de servlets compatible con Jakarta EE 10
+(por ejemplo **Apache Tomcat 10.1+**):
+
+1. Copia el WAR a la carpeta `webapps/` de Tomcat (renómbralo a `ROOT.war` si quieres
+   servirlo en la raíz del servidor).
+2. Define en el entorno de Tomcat las mismas variables de entorno (`MISTRAL_API_KEY`,
+   `MISTRAL_LIBRARY_IDS`, ...).
+3. Arranca Tomcat y abre `http://localhost:8080/chatbot-mistral-1.0.0/`.
+
+Las rutas dentro del WAR son:
+
+- `GET /chatbot-mistral-1.0.0/` → interfaz de chat
+- `GET /chatbot-mistral-1.0.0/api/health` → estado del servicio
+- `POST /chatbot-mistral-1.0.0/api/chat` → enviar un mensaje
+
+La única dependencia añadida es `jakarta.servlet-api` con *scope* `provided`: no se
+incluye dentro del WAR (la aporta el contenedor). En modo standalone con `Main` el
+proyecto sigue sin dependencias externas.
+
 ## Cómo funciona por dentro
 
 | Archivo | Qué hace |
@@ -116,6 +144,7 @@ curl https://api.mistral.ai/v1/libraries \
 | `config/AppConfig.java` | Lee la configuración de variables de entorno |
 | `mistral/MistralClient.java` | Cliente de la API de Mistral: si hay `MISTRAL_LIBRARY_IDS`, crea (una vez) un **agent** con la herramienta `document_library` apuntando a tus librerías y conversa por `/v1/agents/completions`; si no, usa `/v1/chat/completions` directo |
 | `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat` |
+| `web/ChatServlet.java` | Punto de entrada del WAR (misma interfaz y API que `ChatServer`) para desplegar en Tomcat 10.1+ |
 | `json/Json.java` | Parser/serializador JSON mínimo hecho solo con el JDK (cero dependencias) |
 | `resources/static/index.html` | Interfaz de chat del navegador |
 
