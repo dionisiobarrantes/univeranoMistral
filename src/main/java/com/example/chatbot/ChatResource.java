@@ -8,9 +8,11 @@ import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import java.io.IOException;
@@ -33,5 +35,11 @@ public class ChatResource {
     public String chat(String mensaje) throws IOException {
         List<ChatMessage> historial = List.of(new ChatMessage("user", mensaje));
         return mistral.chat(historial);
+    }
+
+    @GET
+    @Produces(MediaType.TEXT_PLAIN)
+    public String chatGet(@QueryParam("message") String mensaje) throws IOException {
+        return chat(mensaje);
     }
 }
