@@ -33,6 +33,13 @@ public class ChatResource {
     @Consumes(MediaType.TEXT_PLAIN)
     @Produces(MediaType.TEXT_PLAIN)
     public String chat(String mensaje) throws IOException {
+        if (mensaje == null || mensaje.isBlank()) {
+            throw new jakarta.ws.rs.WebApplicationException(
+                    jakarta.ws.rs.core.Response.status(400)
+                            .entity("Falta el campo 'message'")
+                            .type(MediaType.TEXT_PLAIN)
+                            .build());
+        }
         List<ChatMessage> historial = List.of(new ChatMessage("user", mensaje));
         return mistral.chat(historial);
     }
@@ -40,6 +47,9 @@ public class ChatResource {
     @GET
     @Produces(MediaType.TEXT_PLAIN)
     public String chatGet(@QueryParam("message") String mensaje) throws IOException {
+        if (mensaje == null || mensaje.isBlank()) {
+            return "Falta el parámetro 'message'. Prueba: /chatbot-mistral/api/chat?message=hola";
+        }
         return chat(mensaje);
     }
 }
