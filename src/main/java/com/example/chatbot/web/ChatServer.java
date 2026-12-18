@@ -97,57 +97,61 @@ public class ChatServer {
     }
 
     private void handleChat(HttpExchange exchange) throws IOException {
-        if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+        String method = exchange.getRequestMethod();
+        String message;
+        List<ChatMessage> history = new ArrayList<>();
+        if ("POST".equalsIgnoreCase(method)) {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            Map<String, Object> request;
+            try {
+                request = Json.parseObject(body);
+            } catch (Exception e) {
+                sendJson(exchange, 400, Map.of("error", "JSON inválido: " + e.getMessage()));
+                return;
+            }
+            message = Json.asString(request.get("message"));
+            List<Object> sentHistory = Json.asArray(request.get("history"));
+            if (sentHistory != null) {
+                for (Object item : sentHistory) {
+                    Map<String, Object> m = Json.asObject(item);
+                    if (m == null) continue;
+                    String role = Json.asString(m.get("role"));
+                    String content = Json.asString(m.get("content"));
+                    if (role != null && content != null) history.add(new ChatMessage(role, content));
+                }
+            }
+        } else if ("GET".equalsIgnoreCase(method)) {
+            message = queryParam(exchange.getRequestURI().getRawQuery(), "message");
+        } else {
             sendJson(exchange, 405, Map.of("error", "Método no permitido"));
             return;
         }
-        String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-
-        Map<String, Object> request;
-        try {
-            request = Json.parseObject(body);
-        } catch (Exception e) {
-            sendJson(exchange, 400, Map.of("error", "JSON inválido: " + e.getMessage()));
-            return;
-        }
-
-        String message = Json.asString(request.get("message"));
         if (message == null || message.isBlank()) {
             sendJson(exchange, 400, Map.of("error", "Falta el campo 'message'"));
             return;
         }
-
-        List<ChatMessage> history = new ArrayList<>();
-        List<Object> sentHistory = Json.asArray(request.get("history"));
-        if (sentHistory != null) {
-            for (Object item : sentHistory) {
-                Map<String, Object> m = Json.asObject(item);
-                if (m == null) {
-                    continue;
-                }
-                String role = Json.asString(m.get("role"));
-                String content = Json.asString(m.get("content"));
-                if (role != null && content != null) {
-                    history.add(new ChatMessage(role, content));
-                }
-            }
-        }
         history.add(new ChatMessage("user", message));
-
         try {
             String reply = mistral.chat(history);
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("reply", reply);
             sendJson(exchange, 200, response);
         } catch (MistralException e) {
-            Map<String, Object> response = new LinkedHashMap<>();
-            response.put("error", e.getMessage());
-            sendJson(exchange, 502, response);
+            sendJson(exchange, 502, Map.of("error", e.getMessage()));
         } catch (Exception e) {
-            Map<String, Object> response = new LinkedHashMap<>();
-            response.put("error", "Error interno: " + e.getMessage());
-            sendJson(exchange, 500, response);
+            sendJson(exchange, 500, Map.of("error", "Error interno: " + e.getMessage()));
         }
+    }
+
+    private static String queryParam(String rawQuery, String name) {
+        if (rawQuery == null) return "";
+        for (String pair : rawQuery.split("&")) {
+            int i = pair.indexOf('=');
+            if (i > 0 && pair.substring(0, i).equals(name)) {
+                return java.net.URLDecoder.decode(pair.substring(i + 1), StandardCharsets.UTF_8);
+            }
+        }
+        return "";
     }
 
     private static void sendJson(HttpExchange exchange, int status, Map<String, Object> body) throws IOException {
