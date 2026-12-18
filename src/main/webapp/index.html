@@ -155,7 +155,7 @@
     </div>
 </div>
 <script>
-    fetch('/api/config')
+    fetch('api/config').catch(() => {})
         .then((r) => r.json())
         .then((cfg) => {
             if (cfg.title) {
@@ -210,19 +210,19 @@
 
         const typing = addMessage('bot typing', 'Escribiendo...');
         try {
-            const resp = await fetch('/api/chat', {
+            const resp = await fetch('api/chat', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: text, history: history.slice(0, -1) })
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                body: text
             });
-            const data = await resp.json();
+            const reply = await resp.text();
             typing.remove();
             if (!resp.ok) {
-                addMessage('error', data.error || 'Error desconocido del servidor');
+                addMessage('error', reply || 'Error desconocido del servidor');
                 return;
             }
-            addMessage('bot', data.reply);
-            history.push({ role: 'assistant', content: data.reply });
+            addMessage('bot', reply);
+            history.push({ role: 'assistant', content: reply });
         } catch (err) {
             typing.remove();
             addMessage('error', 'No se pudo conectar con el servidor: ' + err.message);

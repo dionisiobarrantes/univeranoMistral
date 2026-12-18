@@ -31,7 +31,7 @@ public class ChatResource {
 
     @POST
     @Consumes(MediaType.TEXT_PLAIN)
-    @Produces(MediaType.TEXT_PLAIN)
+    @Produces(MediaType.TEXT_PLAIN + ";charset=UTF-8")
     public String chat(String mensaje) throws IOException {
         if (mensaje == null || mensaje.isBlank()) {
             throw new jakarta.ws.rs.WebApplicationException(
@@ -45,7 +45,7 @@ public class ChatResource {
     }
 
     @GET
-    @Produces(MediaType.TEXT_PLAIN)
+    @Produces(MediaType.TEXT_PLAIN + ";charset=UTF-8")
     public String chatGet(@QueryParam("message") String mensaje) throws IOException {
         if (mensaje == null || mensaje.isBlank()) {
             return "Falta el parámetro 'message'. Prueba: /chatbot-mistral/api/chat?message=hola";
