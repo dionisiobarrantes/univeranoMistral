@@ -37,7 +37,9 @@ public record AppConfig(
         String instructions = envOr("MISTRAL_AGENT_INSTRUCTIONS",
                 "Eres un asistente servicial que responde en español. "
                         + "Usa la información de los documentos de la librería para responder. "
-                        + "Si la respuesta no está en los documentos, dilo con claridad.");
+                        + "Si la respuesta no está en los documentos, dilo con claridad. "
+                        + "Responde en texto plano, sin usar '**' ni ningún otro formato Markdown. "
+                        + "No cites las fuentes concretas de donde extraes la información: integra los datos de forma fluida en la respuesta.");
         int port = Integer.parseInt(envOr("PORT", "8080"));
 
         return new AppConfig(apiKey, baseUrl, model, libraryIds, agentId, agentName, instructions, port);
