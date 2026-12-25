@@ -13,11 +13,9 @@ public class Main {
         server.start();
 
         System.out.println("==================================================");
-        System.out.println(" Chatbot con Mistral (RAG) arrancado");
+        System.out.println(" Chatbot con Mistral (agente en Studio) arrancado");
         System.out.println(" Abre en tu navegador: http://localhost:" + server.port());
-        System.out.println(" Modo: " + (mistral.isRagMode()
-                ? "RAG con librerías " + config.libraryIds()
-                : "chat directo con el modelo " + config.model()));
+        System.out.println(" Agente: " + mistral.agentName() + " (despliegue gestionado en Mistral Cloud)");
         System.out.println(" API key configurada: " + (config.hasApiKey() ? "sí" : "NO (define MISTRAL_API_KEY)"));
         System.out.println("==================================================");
 

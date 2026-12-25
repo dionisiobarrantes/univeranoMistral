@@ -1,16 +1,28 @@
-# Chatbot web en Java con tus documentos de Mistral (RAG)
+# Chatbot web en Java con tu agente de Mistral Studio (RAG sobre tus documentos)
 
-Chatbot web hecho en Java 17+ (sin dependencias externas) que responde usando el LLM de
-Mistral y **tus documentos cargados en Mistral vía RAG** (las *librerías* de documentos
-de tu workspace en [La Plateforme](https://console.mistral.ai)).
+Chatbot web hecho en Java 17+ (sin dependencias externas) que responde usando el
+agente **`univerano-agent`**, desplegado en Mistral Cloud (carpeta [`agent/`](agent/)),
+que a su vez busca en tus documentos de la library **mIADocs** vía RAG
+(herramienta alojada `document_library`).
 
 Flujo:
 
 ```
-Navegador ──► POST /api/chat ──► MistralClient ──► agent de Mistral con herramienta
-                                                          "document_library" sobre tus librerías
-                                                          (busca en tus documentos y responde)
+Navegador ──► POST /api/chat ──► MistralClient ──► API REST de sesiones de Mistral
+                                                    (POST /v2/agents/sessions,
+                                                     /sessions/{id}/turn/start,
+                                                     /events/history)
+                                                       │
+                                                       ▼
+                                            univerano-agent (Agents SDK, despliegue
+                                            gestionado) ──► document_library ──► mIADocs
 ```
+
+**Memoria**: cada conversación lleva un `conversationId` que el servidor mapea a una
+sesión durable del agente. Las preguntas de seguimiento recuerdan el hilo sin volver
+a explicarlo. La sesión caduca a las 4 h de inactividad (24 h totales). El mapeo se
+guarda en memoria: si reinicias el servidor, las conversaciones antiguas no continúan
+(en producción, persiste el mapeo conversationId → sessionId en base de datos).
 
 El proyecto está pensado para abrirse directamente en **IntelliJ IDEA**.
 
@@ -19,94 +31,64 @@ El proyecto está pensado para abrirse directamente en **IntelliJ IDEA**.
 - **JDK 17 o superior** (Project SDK en IntelliJ: File → Project Structure → Project → SDK 17+)
 - **IntelliJ IDEA** (Community o Ultimate)
 - Una cuenta en [console.mistral.ai](https://console.mistral.ai) con una **API key**
-- Tus documentos ya subidos a una **librería** de Mistral (ver paso 2)
+- El **agente desplegado** en Mistral Cloud (ver [agent/README.md](agent/README.md))
+- Tus documentos en la **library mIADocs**, compartida con el workspace (nivel Viewer)
+  para que la pueda leer la identidad del despliegue
 
 ## Paso 1: Crear la API key de Mistral
 
 1. Entra en [console.mistral.ai](https://console.mistral.ai) → tu workspace → **API keys** → **Create API key**.
-2. Copia la clave (empieza por algo como `...`). **Nunca la pongas en el código ni la subas a Git.**
+2. Copia la clave. **Nunca la pongas en el código ni la subas a Git.**
    Este proyecto solo la lee de la variable de entorno `MISTRAL_API_KEY`.
 
-## Paso 2: Tener tus documentos en una librería RAG de Mistral
+## Paso 2: Desplegar el agente (una sola vez)
 
-Tus "librerías" son las colecciones de documentos que subiste a Mistral. Hay dos formas:
+Sigue [agent/README.md](agent/README.md): el agente se construye desde este mismo
+repo con `mistral agents deploy` y queda disponible con el nombre `univerano-agent`.
+Necesitas la Mistral GitHub App instalada en el repo y plan pay-as-you-go o Enterprise.
 
-**Opción A (recomendada, consola web):**
-1. En [console.mistral.ai](https://console.mistral.ai) → **Build → Libraries** → **Create library**.
-2. Dale un nombre y **sube tus archivos** (PDF, TXT, MD, DOCX, CSV...).
-3. Copia el **library_id** (aparece en la lista de librerías o en la URL al abrirla).
-
-**Opción B (por API, con curl):**
+También puedes probarlo sin la app Java, desde Vibe:
 
 ```bash
-export MISTRAL_API_KEY=tu_api_key
-
-# Crear la librería
-curl https://api.mistral.ai/v1/libraries \
-  -H "Authorization: Bearer $MISTRAL_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "mis-documentos"}'
-# → copia el "id" de la respuesta
-
-# Subir un archivo y adjuntarlo a la librería
-curl https://api.mistral.ai/v1/files \
-  -H "Authorization: Bearer $MISTRAL_API_KEY" \
-  -F "file=@documento.pdf" -F "purpose=ocr"
-# → copia el "id" del archivo
-
-curl https://api.mistral.ai/v1/libraries/TU_LIBRARY_ID/files \
-  -H "Authorization: Bearer $MISTRAL_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"file_id": "TU_FILE_ID"}'
-
-# Listar tus librerías para encontrar el id
-curl https://api.mistral.ai/v1/libraries \
-  -H "Authorization: Bearer $MISTRAL_API_KEY"
+mistral agents chat univerano-agent
 ```
 
 ## Paso 3: Abrir el proyecto en IntelliJ IDEA
 
-1. En IntelliJ: **File → Open...** y selecciona la carpeta `chatbot-mistral`.
+1. En IntelliJ: **File → Open...** y selecciona la carpeta del repo.
    IntelliJ detectará el `pom.xml` y lo importará como proyecto Maven
    (no hay ninguna dependencia externa que descargar: solo usa el JDK).
 2. Verifica el SDK: **File → Project Structure → Project** → SDK = 17 (o superior), Language level = 17.
-3. Si IntelliJ no detecta Maven: **File → New → Project from Existing Sources...** → selecciona la carpeta
-   → elige la opción sin build system y marca `src/main/java` como *Sources* y `src/main/resources` como *Resources*.
 
 ## Paso 4: Configurar la Run Configuration con tus variables
 
-1. Abre `src/main/java/com/example/chatbot/Main.java`.
-2. Clic en la gutter junto a `main` → **Run 'Main'** (la primera vez), o **Run → Edit Configurations...**
-3. En la configuración de `Main`, en **Environment variables** añade:
+En la configuración de `Main`, en **Environment variables** añade:
 
-   ```
-   MISTRAL_API_KEY=tu_api_key_de_mistral
-   MISTRAL_LIBRARY_IDS=tu_library_id            (varios ids separados por coma, si quieres)
-   ```
+```
+MISTRAL_API_KEY=tu_api_key_de_mistral
+MISTRAL_AGENT_NAME=univerano-agent     (si lo despliegas con otro nombre)
+```
 
-   Opcionales:
+Opcionales:
 
-   ```
-   MISTRAL_MODEL=mistral-large-latest           (modelo por defecto)
-   MISTRAL_AGENT_NAME=Chatbot RAG               (nombre del agent que se crea)
-   PORT=8080                                    (puerto del servidor local)
-   ```
-
-   En IntelliJ las variables de entorno se ponen en el campo **Environment variables** de la
-   Run Configuration, separadas por `;` (en Linux/Mac también valen saltos de línea).
+```
+MISTRAL_BASE_URL=https://api.mistral.ai
+PORT=8080
+```
 
 ## Paso 5: Ejecutar
 
 1. **Run 'Main'** (▶). En la consola verás:
 
    ```
-   Chatbot con Mistral (RAG) arrancado
+   Chatbot con Mistral (agente en Studio) arrancado
    Abre en tu navegador: http://localhost:8080
-   Modo: RAG con librerías [tu_library_id]
+   Agente: univerano-agent (despliegue gestionado en Mistral Cloud)
    ```
 
 2. Abre [http://localhost:8080](http://localhost:8080) y chatea. El servidor solo escucha en
-   `127.0.0.1` (tu máquina local).
+   `127.0.0.1` (tu máquina local). La primera respuesta tarda más (crea la sesión);
+   las siguientes son más rápidas.
 
 ## Cómo funciona por dentro
 
@@ -114,15 +96,11 @@ curl https://api.mistral.ai/v1/libraries \
 |---|---|
 | `Main.java` | Arranca el servidor web en el puerto configurado |
 | `config/AppConfig.java` | Lee la configuración de variables de entorno |
-| `mistral/MistralClient.java` | Cliente de la API de Mistral: si hay `MISTRAL_LIBRARY_IDS`, crea (una vez) un **agent** con la herramienta `document_library` apuntando a tus librerías y conversa por `/v1/agents/completions`; si no, usa `/v1/chat/completions` directo |
-| `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat` |
+| `mistral/MistralClient.java` | Cliente de la API REST de sesiones: abre una sesión del agente por conversación, inicia un turno por mensaje y lee la respuesta de los eventos (`turn_terminated`) |
+| `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat`; asigna el `conversationId` |
 | `json/Json.java` | Parser/serializador JSON mínimo hecho solo con el JDK (cero dependencias) |
-| `resources/static/index.html` | Interfaz de chat del navegador |
-
-La primera vez que chatees en modo RAG, el cliente crea automáticamente un **agent** de Mistral
-con tus librerías como herramienta `document_library`; el id del agent se reutiliza en memoria
-para el resto de mensajes. Si prefieres reutilizar un agent que ya tengas creado, define
-`MISTRAL_AGENT_ID` en lugar de `MISTRAL_LIBRARY_IDS`.
+| `resources/static/index.html` | Interfaz de chat del navegador; guarda el `conversationId` entre mensajes |
+| `agent/` | Proyecto Python del agente (Agents SDK): instrucciones, herramienta RAG `buscar_en_documentos`, tests y Dockerfile para el despliegue gestionado |
 
 ## Probar la API directamente (sin navegador)
 
@@ -130,19 +108,28 @@ para el resto de mensajes. Si prefieres reutilizar un agent que ya tengas creado
 # Estado del servicio
 curl http://localhost:8080/api/health
 
-# Enviar un mensaje (con historial opcional)
+# Primer mensaje (crea la conversación y la sesión del agente)
 curl -X POST http://localhost:8080/api/chat \
   -H "Content-Type: application/json" \
-  -d '{"message": "¿De qué trata mi documento?", "history": []}'
-# → {"reply": "..."}
+  -d '{"message": "¿Cuándo es la Universidad de Verano?"}'
+# → {"reply": "...", "conversationId": "..."}
+
+# Pregunta de seguimiento: reuse el conversationId y el agente recuerda el hilo
+curl -X POST http://localhost:8080/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"conversationId": "EL_ID_ANTERIOR", "message": "¿Y dónde se celebra?"}'
 ```
 
 ## Solución de problemas
 
-- **`Falta la variable de entorno MISTRAL_API_KEY`** → la añadiste mal en la Run Configuration; revisa el campo *Environment variables*.
-- **Error 401 de la API de Mistral** → la API key es incorrecta o está revocada; créala de nuevo en la consola.
-- **Error 404 con el agent/librería** → el `library_id` no existe en tu workspace; listarlo con `GET /v1/libraries` (comando del paso 2).
-- **El proyecto no compila en IntelliJ** → asegúrate de que el Project SDK es Java 17+ (`File → Project Structure`).
+- **`Falta la variable de entorno MISTRAL_API_KEY`** → añádela en la Run Configuration.
+- **Error 401 de la API de Mistral** → la API key es incorrecta o está revocada.
+- **Error 404 con el agente** → `MISTRAL_AGENT_NAME` no coincide con el nombre desplegado
+  (`mistral agents list` lista los agentes de tu workspace) o el agente no está desplegado.
+- **El agente responde que no encuentra los documentos** → la library mIADocs no es
+  accesible para la identidad de la API key del despliegue: compártela con el workspace
+  (Viewer) y revisa el secreto bindéado en el despliegue (ver [agent/README.md](agent/README.md)).
+- **El proyecto no compila en IntelliJ** → asegúrate de que el Project SDK es Java 17+.
 - **Puerto 8080 ocupado** → define `PORT=8081` en las variables de entorno.
 
 ## Seguridad
@@ -150,4 +137,5 @@ curl -X POST http://localhost:8080/api/chat \
 - La API key nunca está en el código: solo se lee de `MISTRAL_API_KEY`.
 - `.env` está en `.gitignore`; no subas claves a Git. Si una se filtra, revócala en la consola de Mistral.
 - El servidor escucha solo en `127.0.0.1`. Si algún día lo expones en red, hazlo detrás de HTTPS
-  y con autenticación (por ejemplo, un proxy inverso), nunca directamente.
+  y con autenticación (por ejemplo, un proxy inverso), nunca directamente. La API key de Mistral
+  debe quedar solo en el backend: nunca la envíes al navegador.

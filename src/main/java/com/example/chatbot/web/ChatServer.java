@@ -1,7 +1,6 @@
 package com.example.chatbot.web;
 
 import com.example.chatbot.json.Json;
-import com.example.chatbot.mistral.ChatMessage;
 import com.example.chatbot.mistral.MistralClient;
 import com.example.chatbot.mistral.MistralException;
 import com.sun.net.httpserver.HttpExchange;
@@ -12,15 +11,16 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 
 /**
  * Servidor web mínimo (solo localhost) que sirve la interfaz de chat
- * y expone POST /api/chat, que reenvía la conversación a Mistral.
+ * y expone POST /api/chat, que reenvía la conversación al agente de Mistral.
+ * Cada conversación lleva su conversationId, que el cliente mapea a una sesión
+ * durable del agente: así el agente recuerda el hilo entre mensajes.
  */
 public class ChatServer {
 
@@ -72,8 +72,8 @@ public class ChatServer {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ok", true);
-        body.put("mode", mistral.isRagMode() ? "rag" : "direct");
-        body.put("model", mistral.model());
+        body.put("mode", "studio-agent");
+        body.put("agent", mistral.agentName());
         body.put("apiKeyConfigured", mistral.hasApiKey());
         sendJson(exchange, 200, body);
     }
@@ -99,27 +99,16 @@ public class ChatServer {
             return;
         }
 
-        List<ChatMessage> history = new ArrayList<>();
-        List<Object> sentHistory = Json.asArray(request.get("history"));
-        if (sentHistory != null) {
-            for (Object item : sentHistory) {
-                Map<String, Object> m = Json.asObject(item);
-                if (m == null) {
-                    continue;
-                }
-                String role = Json.asString(m.get("role"));
-                String content = Json.asString(m.get("content"));
-                if (role != null && content != null) {
-                    history.add(new ChatMessage(role, content));
-                }
-            }
+        String conversationId = Json.asString(request.get("conversationId"));
+        if (conversationId == null || conversationId.isBlank()) {
+            conversationId = UUID.randomUUID().toString();
         }
-        history.add(new ChatMessage("user", message));
 
         try {
-            String reply = mistral.chat(history);
+            MistralClient.ChatResult result = mistral.chat(conversationId, message);
             Map<String, Object> response = new LinkedHashMap<>();
-            response.put("reply", reply);
+            response.put("reply", result.reply());
+            response.put("conversationId", result.conversationId());
             sendJson(exchange, 200, response);
         } catch (MistralException e) {
             Map<String, Object> response = new LinkedHashMap<>();
