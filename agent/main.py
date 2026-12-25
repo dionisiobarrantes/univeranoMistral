@@ -5,7 +5,7 @@ from mistralai import agents
 from mistralai.client import Mistral
 from mistralai.client import models as api_models
 
-MODEL = os.environ.get("MISTRAL_MODEL", "mistral-large-latest")
+MODEL = os.environ.get("MISTRAL_MODEL", "mistral-small-latest")
 DEFAULT_LIBRARY_IDS = "01a1c7e2-2584-7583-a4eb-916575296d68"
 
 INSTRUCTIONS = (

@@ -17,7 +17,7 @@ XVI Universidad de Verano Anticapitalista buscando en la library de documentos
 |---|---|---|
 | `UNIVERA_MISTRAL_API_KEY` | (obligatoria en el despliegue) | API key de Mistral que puede leer la library. En local vale también `MISTRAL_API_KEY` (o `MISTRAL_CLIENT_API_KEY`). En el despliegue gestionado `MISTRAL_API_KEY` es un nombre reservado por la plataforma: se bindéa el secreto del workspace a `UNIVERA_MISTRAL_API_KEY` (ver abajo). |
 | `MISTRAL_LIBRARY_IDS` | `01a1c7e2-2584-7583-a4eb-916575296d68` (mIADocs) | IDs de las libraries, separados por coma. |
-| `MISTRAL_MODEL` | `mistral-large-latest` | Modelo del agente y de la consulta RAG. |
+| `MISTRAL_MODEL` | `mistral-small-latest` | Modelo del agente y de la consulta RAG. Cambia el valor por defecto en `main.py` y redespliega para usar otro modelo. |
 
 La library debe ser accesible para la identidad de la API key: si es privada de un
 usuario, compártela con el workspace (nivel Viewer) en Studio.
