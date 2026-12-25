@@ -31,9 +31,10 @@ def library_ids() -> list[str]:
 def api_key() -> str:
     key = os.environ.get("MISTRAL_CLIENT_API_KEY") or os.environ.get("MISTRAL_API_KEY")
     if not key:
-        raise RuntimeError(
-            "Falta la API key de Mistral: define MISTRAL_API_KEY (en el despliegue "
-            "gestionado, con --secret-binding desde un secreto del workspace)."
+        raise agents.ToolError(
+            "No hay API key de Mistral configurada en este despliegue. El operador debe "
+            "bindar el secreto del workspace al redesplegar: --secret-binding "
+            "MISTRAL_API_KEY=secret:workspace:<nombre-del-secreto>."
         )
     return key
 
@@ -50,17 +51,20 @@ def text_of(content: str | Sequence[object]) -> str:
 async def buscar_en_documentos(query: str) -> str:
     """Busca en los documentos de la Universidad de Verano Anticapitalista (programa, precios, horarios, alojamiento, comidas, lanzadera, transporte, inscripciones, ludoteca y normas) y devuelve una respuesta fundamentada que cita los documentos usados. Llamarla ante cualquier pregunta sobre el evento."""
     client = Mistral(api_key=api_key())
-    response = await client.beta.conversations.start_async(
-        model=MODEL,
-        instructions=(
-            "Responde a la pregunta usando SOLO la información de los documentos de la "
-            "library. Cita entre paréntesis el nombre de cada documento que uses. Si la "
-            "respuesta no está en los documentos, dilo claramente en una frase breve."
-        ),
-        inputs=query,
-        tools=[{"type": "document_library", "library_ids": library_ids()}],
-        store=False,
-    )
+    try:
+        response = await client.beta.conversations.start_async(
+            model=MODEL,
+            instructions=(
+                "Responde a la pregunta usando SOLO la información de los documentos de la "
+                "library. Cita entre paréntesis el nombre de cada documento que uses. Si la "
+                "respuesta no está en los documentos, dilo claramente en una frase breve."
+            ),
+            inputs=query,
+            tools=[{"type": "document_library", "library_ids": library_ids()}],
+            store=False,
+        )
+    except Exception as e:
+        raise agents.ToolError(f"La consulta a la library falló: {str(e)[:300]}") from e
     replies = [
         entry
         for entry in response.outputs

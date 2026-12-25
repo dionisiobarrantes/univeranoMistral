@@ -21,7 +21,7 @@ def test_library_ids_from_env():
 
 def test_api_key_missing():
     with patch.dict(os.environ, {}, clear=True):
-        with pytest.raises(RuntimeError):
+        with pytest.raises(main.agents.ToolError):
             main.api_key()
 
 
@@ -78,6 +78,19 @@ def test_buscar_en_documentos_sin_respuesta():
     ):
         result = asyncio.run(main.buscar_en_documentos("pregunta"))
     assert "No he encontrado" in result
+
+
+def test_buscar_en_documentos_error_de_api():
+    client = MagicMock()
+    client.beta.conversations.start_async = AsyncMock(
+        side_effect=RuntimeError("401 Unauthorized")
+    )
+    with (
+        patch.dict(os.environ, {"MISTRAL_API_KEY": "test-key"}, clear=True),
+        patch.object(main, "Mistral", return_value=client),
+    ):
+        with pytest.raises(main.agents.ToolError, match="401"):
+            asyncio.run(main.buscar_en_documentos("pregunta"))
 
 
 def test_agent_definition():
