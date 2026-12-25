@@ -5,13 +5,16 @@ from mistralai import agents
 from mistralai.client import Mistral
 from mistralai.client import models as api_models
 
-MODEL = os.environ.get("MISTRAL_MODEL", "mistral-small-latest")
+MODEL = os.environ.get("MISTRAL_MODEL", "mistral-large-latest")
+RAG_MODEL = os.environ.get("MISTRAL_RAG_MODEL", "mistral-small-latest")
 DEFAULT_LIBRARY_IDS = "01a1c7e2-2584-7583-a4eb-916575296d68"
 
 INSTRUCTIONS = (
     "Eres el asistente de información de la XVI Universidad de Verano Anticapitalista "
     "(La Granja, Segovia). Responde SIEMPRE en español, con un tono cercano, claro y "
-    "natural, como en una conversación de mensajería. "
+    "natural, como en una conversación de mensajería. Desarrolla un poco la respuesta: "
+    "explica el contexto relevante que aparezca en los documentos (fechas, lugares, "
+    "condiciones, excepciones), en unas 3 a 6 frases, sin repetirse ni rellenar. "
     "Ante cualquier pregunta sobre el evento (programa, actividades, precios, horarios, "
     "alojamiento, comidas, lanzadera, transporte, inscripciones, ludoteca o normas), "
     "llama a la herramienta buscar_en_documentos y basa tu respuesta EXCLUSIVAMENTE en "
@@ -61,7 +64,7 @@ async def buscar_en_documentos(query: str) -> str:
     client = Mistral(api_key=api_key())
     try:
         response = await client.beta.conversations.start_async(
-            model=MODEL,
+            model=RAG_MODEL,
             instructions=(
                 "Responde a la pregunta usando SOLO la información de los documentos de la "
                 "library. Escribe en texto plano, sin formato markdown y sin emojis, y no "
