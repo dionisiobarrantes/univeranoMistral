@@ -54,9 +54,9 @@ public class ChatServer {
             return;
         }
         byte[] html;
-        try (InputStream in = getClass().getResourceAsStream("/static/index.html")) {
+        try (InputStream in = getClass().getResourceAsStream("/index.html")) {
             if (in == null) {
-                sendJson(exchange, 404, Map.of("error", "No se encontró static/index.html en el classpath"));
+                sendJson(exchange, 404, Map.of("error", "No se encontró index.html en el classpath"));
                 return;
             }
             html = in.readAllBytes();

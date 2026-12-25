@@ -28,12 +28,14 @@ El proyecto está pensado para abrirse directamente en **IntelliJ IDEA**.
 
 ## Requisitos
 
-- **JDK 17 o superior** (Project SDK en IntelliJ: File → Project Structure → Project → SDK 17+)
+- **JDK 17 o superior** (Project SDK en IntelliJ: File → Project Structure → Project → SDK 17+; vale cualquier JDK posterior, el `pom.xml` compila con `release 17`)
 - **IntelliJ IDEA** (Community o Ultimate)
+- **Maven 3.9+** (solo para generar el WAR del servidor)
 - Una cuenta en [console.mistral.ai](https://console.mistral.ai) con una **API key**
 - El **agente desplegado** en Mistral Cloud (ver [agent/README.md](agent/README.md))
 - Tus documentos en la **library mIADocs**, compartida con el workspace (nivel Viewer)
   para que la pueda leer la identidad del despliegue
+- **Payara 6** (Jakarta EE 10) si lo despliegas en servidor de aplicaciones
 
 ## Paso 1: Crear la API key de Mistral
 
@@ -94,12 +96,15 @@ PORT=8080
 
 | Archivo | Qué hace |
 |---|---|
-| `Main.java` | Arranca el servidor web en el puerto configurado |
-| `config/AppConfig.java` | Lee la configuración de variables de entorno |
+| `Main.java` | **Solo modo local**: arranca el servidor web en el puerto configurado |
+| `config/AppConfig.java` | Lee la configuración de variables de entorno (`System.getenv`) |
 | `mistral/MistralClient.java` | Cliente de la API REST de sesiones: abre una sesión del agente por conversación, inicia un turno por mensaje y lee la respuesta de los eventos (`turn_terminated`) |
-| `web/ChatServer.java` | Servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat`; asigna el `conversationId` |
+| `web/ChatServer.java` | **Solo modo local**: servidor HTTP (solo localhost) con `GET /`, `GET /api/health` y `POST /api/chat` |
+| `web/MistralContextListener.java` | **Modo WAR**: al arrancar la aplicación en Payara crea el `MistralClient` y lo guarda en el `ServletContext` |
+| `web/ChatServlet.java` | **Modo WAR**: `POST /api/chat`; asigna el `conversationId` y devuelve `reply` + `conversationId` |
+| `web/HealthServlet.java` | **Modo WAR**: `GET /api/health` (estado, agente y si la API key está configurada) |
 | `json/Json.java` | Parser/serializador JSON mínimo hecho solo con el JDK (cero dependencias) |
-| `resources/static/index.html` | Interfaz de chat del navegador; guarda el `conversationId` entre mensajes |
+| `resources/index.html` | Interfaz de chat; guarda el `conversationId`. En local se sirve desde el classpath y en el WAR queda en la raíz del contexto (las URLs son relativas, funcionan en ambos) |
 | `agent/` | Proyecto Python del agente (Agents SDK): instrucciones, herramienta RAG `buscar_en_documentos`, tests y Dockerfile para el despliegue gestionado |
 
 ## Probar la API directamente (sin navegador)
@@ -119,6 +124,46 @@ curl -X POST http://localhost:8080/api/chat \
   -H "Content-Type: application/json" \
   -d '{"conversationId": "EL_ID_ANTERIOR", "message": "¿Y dónde se celebra?"}'
 ```
+
+## Desplegar en Payara 6 (WAR)
+
+El proyecto empaqueta como **WAR** (`target/univerano.war`) con servlets Jakarta
+(`jakarta.servlet.*`, API `provided`: Payara la pone en tiempo de ejecución). El
+`Main` y el `ChatServer` locales quedan fuera del WAR.
+
+```bash
+mvn package        # genera target/univerano.war
+```
+
+**Las variables de entorno NO viajan en el WAR**: se leen con `System.getenv()` del
+proceso del dominio. Defínelas **antes de arrancar Payara** (si cambian, reinicia el
+dominio):
+
+```bash
+# Opción 1: en la propia orden de arranque
+MISTRAL_API_KEY="tu_api_key" MISTRAL_AGENT_NAME="univerano-agent" \
+  asadmin start-domain
+
+# Opción 2 (recomendada en servidor): service systemd del dominio con
+# Environment="MISTRAL_API_KEY=..." y Environment="MISTRAL_AGENT_NAME=univerano-agent"
+
+# Desplegar (con el dominio ya arrancado)
+asadmin deploy --contextroot univerano target/univerano.war
+# Redeploy tras un cambio: asadmin deploy --force=true --contextroot univerano target/univerano.war
+```
+
+URLs resultante (context root `/univerano`):
+
+- Chat: `http://servidor:8080/univerano/` (en producción, HTTPS por el listener 8181)
+- Salud: `http://servidor:8080/univerano/api/health` → debe decir `"apiKeyConfigured": true`
+  y `"agent": "univerano-agent"`. Si dice `false`, las variables no le están llegando
+  al dominio: revísalas y reinicia Payara.
+
+Seguridad: la API key solo en el entorno del servidor, **nunca dentro del WAR**.
+Expón el chat detrás de HTTPS y con autenticación a nivel de Payara.
+
+Verificado en Payara 6.2025.11: despliegue del WAR, lectura de las variables de
+entorno, chat con sesión durable y memoria en los seguimientos.
 
 ## Solución de problemas
 
