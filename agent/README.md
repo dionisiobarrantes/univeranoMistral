@@ -15,7 +15,7 @@ XVI Universidad de Verano Anticapitalista buscando en la library de documentos
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `MISTRAL_API_KEY` | (obligatoria) | API key de Mistral que puede leer la library. En el despliegue gestionado puede llegar sola inyectada; si no, se bindéa un secreto de workspace (ver abajo). `MISTRAL_CLIENT_API_KEY` también vale y tiene prioridad. |
+| `UNIVERA_MISTRAL_API_KEY` | (obligatoria en el despliegue) | API key de Mistral que puede leer la library. En local vale también `MISTRAL_API_KEY` (o `MISTRAL_CLIENT_API_KEY`). En el despliegue gestionado `MISTRAL_API_KEY` es un nombre reservado por la plataforma: se bindéa el secreto del workspace a `UNIVERA_MISTRAL_API_KEY` (ver abajo). |
 | `MISTRAL_LIBRARY_IDS` | `01a1c7e2-2584-7583-a4eb-916575296d68` (mIADocs) | IDs de las libraries, separados por coma. |
 | `MISTRAL_MODEL` | `mistral-large-latest` | Modelo del agente y de la consulta RAG. |
 
@@ -47,12 +47,13 @@ Contributor). Plan pay-as-you-go o Enterprise.
 git add agent && git commit -m "Add univerano-agent" && git push
 cd agent
 uv run --env-file .env agents deploy --yes \
-  --secret-binding MISTRAL_API_KEY=secret:workspace:univerano-mistral-api-key
+  --secret-binding UNIVERA_MISTRAL_API_KEY=secret:workspace:univerano-mistral-api-key
 ```
 
 Crea antes en [Studio → Secrets](https://console.mistral.ai/secrets) el secreto
-`univerano-mistral-api-key` con una API key que lea mIADocs. Si el worker ya recibe
-una key inyectada por la plataforma, puedes desplegar sin `--secret-binding`.
+`univerano-mistral-api-key` con una API key que lea mIADocs. `MISTRAL_API_KEY` es un
+nombre de variable reservado por la plataforma, por eso el binding usa
+`UNIVERA_MISTRAL_API_KEY` (el nombre del secreto y el de la variable son independientes).
 
 ## Interactuar con el agente desplegado
 

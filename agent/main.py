@@ -29,12 +29,16 @@ def library_ids() -> list[str]:
 
 
 def api_key() -> str:
-    key = os.environ.get("MISTRAL_CLIENT_API_KEY") or os.environ.get("MISTRAL_API_KEY")
+    key = (
+        os.environ.get("UNIVERA_MISTRAL_API_KEY")
+        or os.environ.get("MISTRAL_CLIENT_API_KEY")
+        or os.environ.get("MISTRAL_API_KEY")
+    )
     if not key:
         raise agents.ToolError(
             "No hay API key de Mistral configurada en este despliegue. El operador debe "
             "bindar el secreto del workspace al redesplegar: --secret-binding "
-            "MISTRAL_API_KEY=secret:workspace:<nombre-del-secreto>."
+            "UNIVERA_MISTRAL_API_KEY=secret:workspace:<nombre-del-secreto>."
         )
     return key
 

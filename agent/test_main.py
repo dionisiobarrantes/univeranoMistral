@@ -30,6 +30,15 @@ def test_api_key_accepts_client_key():
         assert main.api_key() == "k"
 
 
+def test_api_key_prefers_univerano_key():
+    with patch.dict(
+        os.environ,
+        {"UNIVERA_MISTRAL_API_KEY": "u", "MISTRAL_API_KEY": "m"},
+        clear=True,
+    ):
+        assert main.api_key() == "u"
+
+
 def test_text_of_string():
     assert main.text_of("hola") == "hola"
 
