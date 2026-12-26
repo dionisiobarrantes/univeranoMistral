@@ -89,6 +89,17 @@ def test_buscar_en_documentos_sin_respuesta():
     assert "No he encontrado" in result
 
 
+def test_buscar_en_documentos_mapea_no_consta():
+    entry = main.api_models.MessageOutputEntry.model_construct(content="NO_CONSTA")
+    client = _client_with_outputs([entry])
+    with (
+        patch.dict(os.environ, {"MISTRAL_API_KEY": "test-key"}, clear=True),
+        patch.object(main, "Mistral", return_value=client),
+    ):
+        result = asyncio.run(main.buscar_en_documentos("pregunta"))
+    assert "No he encontrado" in result
+
+
 def test_buscar_en_documentos_error_de_api():
     client = MagicMock()
     client.beta.conversations.start_async = AsyncMock(

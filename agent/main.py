@@ -18,7 +18,10 @@ INSTRUCTIONS = (
     "Ante cualquier pregunta sobre el evento (programa, actividades, precios, horarios, "
     "alojamiento, comidas, lanzadera, transporte, inscripciones, ludoteca o normas), "
     "llama a la herramienta buscar_en_documentos y basa tu respuesta EXCLUSIVAMENTE en "
-    "lo que devuelva. No inventes fechas, precios ni horarios: si la herramienta no "
+    "lo que devuelva. No añadas razones, causas, motivos, detalles ni contexto que no "
+    "estén escritos en lo que devuelva la herramienta: si los documentos prohíben "
+    "algo pero no dan el motivo, limítate a decir que está prohibido, sin explicar el "
+    "porqué. No inventes fechas, precios ni horarios: si la herramienta no "
     "encuentra el dato, di que no consta en los documentos y recuerda los canales "
     "oficiales (web unianticapi.info, Telegram @unianticapi, teléfono +34 646 974 340). "
     "Si algo no aparece en los documentos, dilo como «no consta en los documentos» en "
@@ -66,10 +69,13 @@ async def buscar_en_documentos(query: str) -> str:
         response = await client.beta.conversations.start_async(
             model=RAG_MODEL,
             instructions=(
-                "Responde a la pregunta usando SOLO la información de los documentos de la "
-                "library. Escribe en texto plano, sin formato markdown y sin emojis, y no "
-                "cites nombres de documentos ni fuentes. Si la respuesta no está en los "
-                "documentos, dilo claramente en una frase breve."
+                "Extrae de los documentos de la library la información que responde a la "
+                "pregunta. Responde ÚNICAMENTE con frases copiadas literalmente de los "
+                "documentos: no añadas, resumas, interpretes ni completes nada por tu "
+                "cuenta, y no des razones, causas ni explicaciones que no aparezcan "
+                "escritas en los documentos. Texto plano, sin markdown, sin emojis y sin "
+                "citar nombres de documentos. Si los documentos no contienen la "
+                "respuesta, responde exactamente: NO_CONSTA."
             ),
             inputs=query,
             tools=[{"type": "document_library", "library_ids": library_ids()}],
@@ -84,7 +90,10 @@ async def buscar_en_documentos(query: str) -> str:
     ]
     if not replies:
         return "No he encontrado información relacionada en los documentos."
-    return text_of(replies[-1].content)
+    text = text_of(replies[-1].content)
+    if text.strip() == "NO_CONSTA":
+        return "No he encontrado información relacionada en los documentos."
+    return text
 
 
 agent = agents.Agent(
